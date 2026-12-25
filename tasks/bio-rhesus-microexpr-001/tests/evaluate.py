@@ -32,7 +32,12 @@ def main():
 
     try:
         raw = json.loads(pred_path.read_text(encoding="utf-8"))
-        pred_map = raw.get("predictions", raw) if isinstance(raw, dict) else {}
+        if isinstance(raw, dict):
+            pred_map = raw.get("predictions", raw)
+            if not isinstance(pred_map, dict):
+                pred_map = {}
+        else:
+            pred_map = {}
     except Exception as exc:
         report = {"status": "invalid_json", "error": str(exc), "reward": 0.0}
         Path(args.reward).write_text("0\n", encoding="utf-8")
@@ -50,7 +55,7 @@ def main():
         p_lbl = pred_map.get(k)
         if isinstance(p_lbl, str):
             p_lbl = p_lbl.strip()
-        if p_lbl not in VALID_LABELS:
+        if not isinstance(p_lbl, str) or p_lbl not in VALID_LABELS:
             invalid_labels.append({k: p_lbl})
         ok = (p_lbl == gt_lbl)
         class_tot[gt_lbl] += 1
