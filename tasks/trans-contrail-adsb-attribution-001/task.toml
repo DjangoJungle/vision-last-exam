@@ -6,9 +6,9 @@ artifacts = [
 
 [task]
 name = "vle/trans-contrail-adsb-attribution-001"
-version = "0.2.0"
-description = "Blind 4D zenith-camera self-calibration (projection family, focal length, azimuth yaw, clock offset), exact anchored contrail attribution, and global temporal matching of timestamp-stripped ADS-B tracks across a 2-hour whole-sky time-lapse video"
-keywords = ["vle", "superhuman-vision", "transportation-aerospace", "aviation-meteorology", "contrail-attribution", "ads-b", "4d-camera-self-calibration", "clock-synchronization", "spatiotemporal-video", "hyper-capacity"]
+version = "0.9.0"
+description = "Dual-station 7-DOF zenith-camera self-calibration (projection family, focal length, azimuth yaw, off-center zenith principal point, and two independent unsynchronized radar station clock offsets STN-A / STN-B), anchored contrail attribution across 24 flights, globally exclusive 3D-perspective Mode-A reconstruction across 35 timestamp- and altitude-stripped radar tracks (20 contrail-forming + 15 dry decoys), and late-hour jet-stream wind advection metrology across a 2-hour whole-sky time-lapse video"
+keywords = ["vle", "superhuman-vision", "transportation-aerospace", "aviation-meteorology", "contrail-attribution", "ads-b", "mode-a-altitude-inversion", "7dof-camera-self-calibration", "dual-station-clock-sync", "spatiotemporal-video", "hyper-capacity"]
 
 [metadata]
 benchmark = "Vision's Last Exam (VLE)"
@@ -20,10 +20,10 @@ source_id = "16612390"
 source_license = "CC-BY-4.0"
 face_policy = "strict_zero_face"
 audio_removed = true
-video_resolution = "1024x1024"
+video_resolution = "900x900"
 video_fps = 10
 video_duration_sec = 24.0
-reward_rule = "binary pass/fail {0, 1}: 1 iff camera_projection_model matches exactly, camera_focal_length_px error <= 3.5 px, circular camera_azimuth_offset_deg error <= 1.5 deg, clock_offset_sec error <= 12.0 s, anchored_contrail_forming_flights F1 == 1.0 (7/7 exact), anchored_non_forming_high_altitude_flights F1 == 1.0 (12/12 exact), sets are disjoint with valid IDs, anchored_contrail_forming_mean_altitude_ft error <= 200.0 ft, every anchored peak frame lies in transit window with median abs error <= 3.0 frames, ALL 5/5 unanchored_entry_time_sec values are within <= 30.0 s of ground truth, and strongest_unanchored_track matches exactly (continuous diagnostics logged in report.json)"
+reward_rule = "binary pass/fail {0, 1}: 1 iff camera_projection_model matches exactly, camera_focal_length_px <= 3.5 px, circular camera_azimuth_offset_deg <= 1.5 deg, camera_principal_point_xy <= 5.0 px Euclidean, both clock_offset_stn_a_sec and clock_offset_stn_b_sec <= 12.0 s, anchored_contrail_forming_flights F1 == 1.0 (16/16 exact) and anchored_non_forming_high_altitude_flights F1 == 1.0 (4/4 exact) with disjoint valid IDs, anchored_contrail_forming_mean_altitude_ft <= 200.0 ft, anchored peak frames in transit window with median abs err <= 3.0 frames, all 35 Mode-A unanchored tracks exact (15/15 dry decoys null; all 20/20 forming tracks entry_time <= 20.0 s and 3D-inverted altitude <= 2500 ft), late_jet_stream_wind_speed_mps <= 7.0 m/s, and late_jet_stream_wind_from_radar_azimuth_deg <= 12.0 deg (continuous diagnostics logged in report.json)"
 
 [agent]
 timeout_sec = 7200
