@@ -1,94 +1,202 @@
 {
   "task_id": "ind-wafer-sem-metrology-001",
-  "image_count": 60,
+  "image_count": 88,
   "clean_die_ids": [
-    "die_009",
+    "die_003",
     "die_016",
-    "die_026",
-    "die_032",
-    "die_033",
-    "die_037",
-    "die_045",
-    "die_051",
-    "die_055",
-    "die_057"
-  ],
-  "linear_crack_die_ids": [
-    "die_001",
-    "die_002",
-    "die_011",
-    "die_015",
-    "die_021",
-    "die_035",
-    "die_038",
-    "die_056"
-  ],
-  "linear_crack_orientations_deg": {
-    "die_001": 20.24,
-    "die_002": 22.96,
-    "die_011": 158.42,
-    "die_015": 90.46,
-    "die_021": 157.89,
-    "die_035": 91.06,
-    "die_038": 69.83,
-    "die_056": 91.42
-  },
-  "micro_defect_die_ids": [
-    "die_005",
-    "die_012",
     "die_017",
-    "die_022",
-    "die_023",
-    "die_027",
-    "die_054",
-    "die_058"
+    "die_021",
+    "die_037",
+    "die_044",
+    "die_056",
+    "die_061",
+    "die_068",
+    "die_071",
+    "die_073",
+    "die_077",
+    "die_079",
+    "die_081"
   ],
-  "moderate_particle_die_ids": [
-    "die_007",
+  "through_crack_die_ids": [
+    "die_018",
+    "die_047",
+    "die_048",
+    "die_058",
+    "die_065",
+    "die_069",
+    "die_086",
+    "die_088"
+  ],
+  "through_crack_orientations_deg": {
+    "die_018": 90.48,
+    "die_047": 22.96,
+    "die_048": 20.23,
+    "die_058": 158.43,
+    "die_065": 157.89,
+    "die_069": 91.49,
+    "die_086": 91.14,
+    "die_088": 69.84
+  },
+  "surface_scratch_die_ids": [
+    "die_002",
     "die_010",
     "die_013",
-    "die_018",
-    "die_025",
+    "die_019",
+    "die_023",
+    "die_024",
+    "die_032",
+    "die_035",
     "die_036",
-    "die_039",
-    "die_042",
+    "die_043",
+    "die_066",
+    "die_080"
+  ],
+  "surface_scratch_orientations_deg": {
+    "die_002": 153.16,
+    "die_010": 133.46,
+    "die_013": 162.98,
+    "die_019": 154.04,
+    "die_023": 160.62,
+    "die_024": 166.25,
+    "die_032": 153.73,
+    "die_035": 18.12,
+    "die_036": 12.58,
+    "die_043": 58.32,
+    "die_066": 166.79,
+    "die_080": 139.68
+  },
+  "micro_defect_die_ids": [
+    "die_026",
+    "die_027",
+    "die_028",
+    "die_030",
+    "die_038",
+    "die_040",
+    "die_041",
+    "die_045",
     "die_046",
-    "die_048",
+    "die_053",
+    "die_059",
+    "die_084"
+  ],
+  "micro_defect_centroids_xy": {
+    "die_026": [
+      238.29,
+      229.61
+    ],
+    "die_027": [
+      234.71,
+      263.61
+    ],
+    "die_028": [
+      231.49,
+      227.33
+    ],
+    "die_030": [
+      230.16,
+      226.46
+    ],
+    "die_038": [
+      228.6,
+      223.84
+    ],
+    "die_040": [
+      228.93,
+      221.68
+    ],
+    "die_041": [
+      231.73,
+      229.51
+    ],
+    "die_045": [
+      229.05,
+      224.87
+    ],
+    "die_046": [
+      227.82,
+      226.17
+    ],
+    "die_053": [
+      273.67,
+      194.9
+    ],
+    "die_059": [
+      229.32,
+      230.58
+    ],
+    "die_084": [
+      232.51,
+      229.0
+    ]
+  },
+  "moderate_particle_die_ids": [
+    "die_001",
+    "die_011",
+    "die_022",
+    "die_025",
+    "die_031",
+    "die_034",
     "die_049",
-    "die_060"
+    "die_051",
+    "die_054",
+    "die_072",
+    "die_074",
+    "die_075",
+    "die_076",
+    "die_078",
+    "die_082",
+    "die_085"
   ],
   "moderate_pit_die_ids": [
     "die_004",
+    "die_005",
     "die_008",
+    "die_012",
     "die_014",
-    "die_024",
-    "die_030",
-    "die_043",
-    "die_044",
-    "die_047",
-    "die_053",
-    "die_059"
+    "die_020",
+    "die_033",
+    "die_039",
+    "die_042",
+    "die_050",
+    "die_062",
+    "die_063",
+    "die_067",
+    "die_083"
   ],
   "critical_reject_ids": [
-    "die_003",
     "die_006",
-    "die_019",
-    "die_020",
-    "die_028",
+    "die_007",
+    "die_009",
+    "die_015",
     "die_029",
-    "die_031",
-    "die_034",
-    "die_040",
-    "die_041",
-    "die_050",
-    "die_052"
+    "die_052",
+    "die_055",
+    "die_057",
+    "die_060",
+    "die_064",
+    "die_070",
+    "die_087"
   ],
-  "total_defective_dies": 50,
-  "largest_defect_die_id": "die_019",
-  "largest_defect_area_px": 54608,
+  "critical_reject_relief": {
+    "die_006": "pit",
+    "die_007": "particle",
+    "die_009": "pit",
+    "die_015": "pit",
+    "die_029": "pit",
+    "die_052": "pit",
+    "die_055": "pit",
+    "die_057": "particle",
+    "die_060": "pit",
+    "die_064": "particle",
+    "die_070": "pit",
+    "die_087": "pit"
+  },
+  "total_defective_dies": 74,
+  "largest_defect_die_id": "die_015",
+  "largest_defect_area_px": 53410,
   "largest_defect_centroid_xy": [
-    234.05,
-    220.52
+    228.88,
+    279.81
   ],
-  "critical_group_mean_area_px": 40089.8
+  "critical_group_mean_area_px": 24509.17
 }

@@ -9,9 +9,11 @@ import math
 from pathlib import Path
 from typing import Any
 
-AREA_REL_TOL = 0.05
+AREA_REL_TOL = 0.045
 CENTROID_TOL_PX = 4.5
+MICRO_CENTROID_TOL_PX = 6.0
 CRACK_ANGLE_TOL_DEG = 2.0
+SCRATCH_ANGLE_TOL_DEG = 3.0
 
 
 def is_number(val: Any) -> bool:
@@ -49,6 +51,29 @@ def validate_id_list(
     return id_set
 
 
+def check_angles(
+    pred: dict[str, Any], key: str, gt_map: dict[str, float], tol: float, errors: list[str]
+) -> tuple[bool, float | None]:
+    raw = pred.get(key)
+    if not isinstance(raw, dict):
+        errors.append(f"{key} must be a JSON object")
+        return False, None
+    errs: list[float] = []
+    ok = True
+    for cid, gt_a in gt_map.items():
+        pa = raw.get(cid)
+        if is_number(pa):
+            err = axial_angle_diff_deg(float(pa), float(gt_a))
+            errs.append(err)
+            if err > tol:
+                ok = False
+        else:
+            ok = False
+            errors.append(f"{key}[{cid!r}] missing or non-numeric")
+    max_err = round(max(errs), 3) if errs and len(errs) == len(gt_map) else None
+    return ok, max_err
+
+
 def evaluate(gt: dict[str, Any], pred: Any) -> tuple[int, dict[str, Any]]:
     report: dict[str, Any] = {
         "task_id": gt["task_id"],
@@ -65,7 +90,8 @@ def evaluate(gt: dict[str, Any], pred: Any) -> tuple[int, dict[str, Any]]:
 
     cat_keys = [
         "clean_die_ids",
-        "linear_crack_die_ids",
+        "through_crack_die_ids",
+        "surface_scratch_die_ids",
         "micro_defect_die_ids",
         "moderate_particle_die_ids",
         "moderate_pit_die_ids",
@@ -75,7 +101,6 @@ def evaluate(gt: dict[str, Any], pred: Any) -> tuple[int, dict[str, Any]]:
         k: validate_id_list(pred, k, valid_ids, report["errors"]) for k in cat_keys
     }
 
-    # Pairwise disjointness and full 60-die coverage check
     for i in range(len(cat_keys)):
         for j in range(i + 1, len(cat_keys)):
             k1, k2 = cat_keys[i], cat_keys[j]
@@ -86,7 +111,9 @@ def evaluate(gt: dict[str, Any], pred: Any) -> tuple[int, dict[str, Any]]:
     if all(pred_sets[k] is not None for k in cat_keys):
         union_all = set().union(*(pred_sets[k] for k in cat_keys if pred_sets[k] is not None))
         if union_all != valid_ids:
-            report["errors"].append(f"Six category sets must partition all {len(valid_ids)} dies (covered {len(union_all)})")
+            report["errors"].append(
+                f"Seven category sets must partition all {len(valid_ids)} dies (covered {len(union_all)})"
+            )
 
     exact_flags: dict[str, bool] = {}
     f1_scores: dict[str, float] = {}
@@ -97,31 +124,45 @@ def evaluate(gt: dict[str, Any], pred: Any) -> tuple[int, dict[str, Any]]:
         f1_scores[k] = round(f1, 4)
         exact_flags[k] = ps == gold
 
-    # Crack axial orientations
-    gt_angles: dict[str, float] = gt["linear_crack_orientations_deg"]
-    pred_angles = pred.get("linear_crack_orientations_deg")
-    angle_errs: dict[str, float | None] = {}
-    crack_angles_ok = False
-    if not isinstance(pred_angles, dict):
-        report["errors"].append("linear_crack_orientations_deg must be a JSON object")
-    else:
-        crack_angles_ok = True
-        for cid, gt_a in gt_angles.items():
-            pa = pred_angles.get(cid)
-            if is_number(pa):
-                err = axial_angle_diff_deg(float(pa), float(gt_a))
-                angle_errs[cid] = round(err, 3)
-                if err > CRACK_ANGLE_TOL_DEG:
-                    crack_angles_ok = False
-            else:
-                angle_errs[cid] = None
-                crack_angles_ok = False
-                report["errors"].append(f"linear_crack_orientations_deg[{cid!r}] missing or non-numeric")
-    max_crack_angle_err = (
-        max(v for v in angle_errs.values() if v is not None)
-        if angle_errs and all(v is not None for v in angle_errs.values())
-        else None
+    crack_angles_ok, max_crack_angle_err = check_angles(
+        pred, "through_crack_orientations_deg", gt["through_crack_orientations_deg"], CRACK_ANGLE_TOL_DEG, report["errors"]
     )
+    scratch_angles_ok, max_scratch_angle_err = check_angles(
+        pred, "surface_scratch_orientations_deg", gt["surface_scratch_orientations_deg"], SCRATCH_ANGLE_TOL_DEG, report["errors"]
+    )
+
+    # Micro-defect per-die centroid localization
+    gt_micro_xy: dict[str, list[float]] = gt["micro_defect_centroids_xy"]
+    pred_micro_xy = pred.get("micro_defect_centroids_xy")
+    micro_xy_ok = False
+    micro_errs: list[float] = []
+    if not isinstance(pred_micro_xy, dict):
+        report["errors"].append("micro_defect_centroids_xy must be a JSON object")
+    else:
+        micro_xy_ok = True
+        for mid, gxy in gt_micro_xy.items():
+            pxy = pred_micro_xy.get(mid)
+            if isinstance(pxy, list) and len(pxy) == 2 and is_number(pxy[0]) and is_number(pxy[1]):
+                err = math.hypot(float(pxy[0]) - float(gxy[0]), float(pxy[1]) - float(gxy[1]))
+                micro_errs.append(err)
+                if err > MICRO_CENTROID_TOL_PX:
+                    micro_xy_ok = False
+            else:
+                micro_xy_ok = False
+                report["errors"].append(f"micro_defect_centroids_xy[{mid!r}] missing or invalid [x, y]")
+    max_micro_err = round(max(micro_errs), 3) if micro_errs and len(micro_errs) == len(gt_micro_xy) else None
+
+    # Critical-reject 3D relief classification
+    gt_crit_rel: dict[str, str] = gt["critical_reject_relief"]
+    pred_crit_rel = pred.get("critical_reject_relief")
+    crit_rel_ok = False
+    crit_rel_acc = 0.0
+    if not isinstance(pred_crit_rel, dict):
+        report["errors"].append("critical_reject_relief must be a JSON object")
+    else:
+        correct = sum(1 for k, v in gt_crit_rel.items() if pred_crit_rel.get(k) == v)
+        crit_rel_acc = round(correct / len(gt_crit_rel), 4) if gt_crit_rel else 1.0
+        crit_rel_ok = (correct == len(gt_crit_rel)) and (set(pred_crit_rel.keys()) == set(gt_crit_rel.keys()))
 
     # Total defective count
     pred_total_def = pred.get("total_defective_dies")
@@ -180,8 +221,14 @@ def evaluate(gt: dict[str, Any], pred: Any) -> tuple[int, dict[str, Any]]:
     report["checks"] = {
         **{f"{k}_exact": exact_flags[k] for k in cat_keys},
         **{f"{k}_f1": f1_scores[k] for k in cat_keys},
-        "linear_crack_angles_ok": crack_angles_ok,
-        "linear_crack_max_angle_err_deg": round(max_crack_angle_err, 3) if max_crack_angle_err is not None else None,
+        "through_crack_angles_ok": crack_angles_ok,
+        "through_crack_max_angle_err_deg": max_crack_angle_err,
+        "surface_scratch_angles_ok": scratch_angles_ok,
+        "surface_scratch_max_angle_err_deg": max_scratch_angle_err,
+        "micro_defect_centroids_ok": micro_xy_ok,
+        "micro_defect_max_centroid_err_px": max_micro_err,
+        "critical_reject_relief_ok": crit_rel_ok,
+        "critical_reject_relief_acc": crit_rel_acc,
         "total_defective_exact": total_def_ok,
         "largest_id_exact": largest_id_ok,
         "largest_area_rel_err": round(largest_area_rel_err, 5) if largest_area_rel_err is not None else None,
@@ -196,6 +243,9 @@ def evaluate(gt: dict[str, Any], pred: Any) -> tuple[int, dict[str, Any]]:
         not report["errors"]
         and all(exact_flags.values())
         and crack_angles_ok
+        and scratch_angles_ok
+        and micro_xy_ok
+        and crit_rel_ok
         and total_def_ok
         and largest_id_ok
         and largest_area_ok

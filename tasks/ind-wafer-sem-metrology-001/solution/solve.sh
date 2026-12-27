@@ -12,79 +12,55 @@ from scipy import ndimage
 dies_dir = Path("/workspace/dies")
 refs_dir = Path("/workspace/references")
 img_paths = sorted(dies_dir.glob("die_*.png"))
-if len(img_paths) != 60:
-    raise RuntimeError(f"Expected 60 micrographs in {dies_dir}, found {len(img_paths)}")
+if len(img_paths) != 88:
+    raise RuntimeError(f"Expected 88 micrographs in {dies_dir}, found {len(img_paths)}")
 
 
-def detect_through_crack(im: np.ndarray) -> tuple[float, float]:
-    bg = ndimage.median_filter(im, size=11)
-    dark = np.maximum(bg - im, 0.0)
-    mad = max(float(np.median(np.abs(im - bg))) * 1.4826, 1.0)
-    zdark = np.clip(dark / mad, 0.0, 12.0)
-
-    t = np.linspace(-210.0, 210.0, 211)
-    r = np.linspace(-180.0, 180.0, 181)
-
-    def eval_angle(ang_deg: float) -> float:
-        rad = math.radians(ang_deg)
-        ca, sa = math.cos(rad), math.sin(rad)
-        xs = 228.0 + t[None, :] * ca - r[:, None] * sa
-        ys = 228.0 + t[None, :] * sa + r[:, None] * ca
-        valid = (xs >= 8) & (xs <= 447) & (ys >= 8) & (ys <= 447)
-        xi = np.clip(np.rint(xs).astype(np.int32), 0, 455)
-        yi = np.clip(np.rint(ys).astype(np.int32), 0, 455)
-        vals = zdark[yi, xi]
-        cnt = valid.sum(axis=1)
-        ok_lines = cnt >= 150
-        hits = ((vals > 2.2) & valid).sum(axis=1) / np.maximum(cnt, 1)
-        mean_z = (vals * valid).sum(axis=1) / np.maximum(cnt, 1)
-        sc = np.where(ok_lines, hits * mean_z, 0.0)
-        return float(sc.max())
-
-    best_score = 0.0
-    best_ang = 0.0
-    for a in np.arange(0.0, 180.0, 2.0):
-        sc = eval_angle(float(a))
-        if sc > best_score:
-            best_score = sc
-            best_ang = float(a)
-    for da in np.arange(-2.0, 2.01, 0.2):
-        a = (best_ang + float(da)) % 180.0
-        sc = eval_angle(a)
-        if sc > best_score:
-            best_score = sc
-            best_ang = a
-    return best_score, round(best_ang % 180.0, 2)
-
-
-def segment_blob_defect(im: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+def fit_poly3_bg(im: np.ndarray) -> np.ndarray:
     h, w = im.shape
     yy, xx = np.mgrid[0:h, 0:w]
+    xn = (xx - w / 2.0) / (w / 2.0)
+    yn = (yy - h / 2.0) / (h / 2.0)
+    xs = xn[::6, ::6].ravel()
+    ys = yn[::6, ::6].ravel()
+    zs = im[::6, ::6].ravel()
 
-    ys_s, xs_s, zs_s = yy[::8, ::8].ravel(), xx[::8, ::8].ravel(), im[::8, ::8].ravel()
-    med = np.median(zs_s)
-    mad = max(1.4826 * np.median(np.abs(zs_s - med)), 1.0)
-    inliers = np.abs(zs_s - med) < 3.0 * mad
-    A = np.column_stack([np.ones(inliers.sum()), xs_s[inliers], ys_s[inliers]])
-    coef, *_ = np.linalg.lstsq(A, zs_s[inliers], rcond=None)
-    bg = coef[0] + coef[1] * xx + coef[2] * yy
+    def design(x: np.ndarray, y: np.ndarray) -> np.ndarray:
+        return np.column_stack([
+            np.ones_like(x), x, y, x * x, x * y, y * y,
+            x ** 3, x * x * y, x * y * y, y ** 3,
+        ])
 
+    X = design(xs, ys)
+    inliers = np.ones(len(zs), dtype=bool)
+    coef = np.zeros(10, dtype=np.float64)
+    for _ in range(4):
+        coef, *_ = np.linalg.lstsq(X[inliers], zs[inliers], rcond=None)
+        r = np.abs(zs - X @ coef)
+        mad = max(1.4826 * float(np.median(r[inliers])), 1.0)
+        inliers = r < 2.5 * mad
+        if inliers.sum() < 80:
+            break
+    return (design(xn.ravel(), yn.ravel()) @ coef).reshape(h, w)
+
+
+def segment_sem(im: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    bg = fit_poly3_bg(im)
     resid = np.abs(im - bg)
-    sigma = max(1.4826 * np.median(resid), 1.0)
+    sigma = max(1.4826 * float(np.median(resid)), 2.2)
     z_int = resid / sigma
 
     loc_mean = ndimage.uniform_filter(im, size=7)
     loc_sq = ndimage.uniform_filter(im * im, size=7)
     loc_std = np.sqrt(np.maximum(loc_sq - loc_mean * loc_mean, 0.0))
-    std_med = np.median(loc_std)
-    std_mad = max(1.4826 * np.median(np.abs(loc_std - std_med)), 0.5)
+    std_med = float(np.median(loc_std))
+    std_mad = max(1.4826 * float(np.median(np.abs(loc_std - std_med))), 0.8)
     z_tex = (loc_std - std_med) / std_mad
 
-    score = np.maximum(z_int, 0.9 * z_tex)
+    score = np.maximum(z_int, 0.85 * z_tex)
     core = ndimage.binary_opening(score > 7.5, structure=np.ones((3, 3)))
     if not core.any():
         return np.zeros_like(im, dtype=bool), bg
-
     lbl, _ = ndimage.label(score > 4.5)
     keep = np.unique(lbl[core])
     keep = keep[keep > 0]
@@ -95,13 +71,82 @@ def segment_blob_defect(im: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     cleaned = np.zeros_like(mask)
     for i in range(1, n2 + 1):
         comp = lbl2 == i
-        if comp.sum() >= 40:
+        if comp.sum() >= 60 and float(resid[comp].max()) >= 18.0:
             cleaned |= comp
     return cleaned, bg
 
 
+def detect_through_crack(im: np.ndarray) -> tuple[float, float, float]:
+    """Detect razor-thin full-frame dark cleavage cracks via Radon line score + cross-section width."""
+    bg = ndimage.median_filter(im, size=11)
+    dark = np.maximum(bg - im, 0.0)
+    mad = max(float(np.median(np.abs(im - bg))) * 1.4826, 1.0)
+    zdark = np.clip(dark / mad, 0.0, 12.0)
+
+    t = np.linspace(-210.0, 210.0, 141)
+    r = np.linspace(-180.0, 180.0, 181)
+
+    def eval_angle(ang_deg: float) -> tuple[float, float]:
+        rad = math.radians(ang_deg)
+        ca, sa = math.cos(rad), math.sin(rad)
+        xs = 228.0 + t[None, :] * ca - r[:, None] * sa
+        ys = 228.0 + t[None, :] * sa + r[:, None] * ca
+        valid = (xs >= 8) & (xs <= 447) & (ys >= 8) & (ys <= 447)
+        xi = np.clip(np.rint(xs).astype(np.int32), 0, 455)
+        yi = np.clip(np.rint(ys).astype(np.int32), 0, 455)
+        vals = zdark[yi, xi]
+        cnt = valid.sum(axis=1)
+        ok_lines = cnt >= 100
+        hits = ((vals > 2.2) & valid).sum(axis=1) / np.maximum(cnt, 1)
+        mean_z = (vals * valid).sum(axis=1) / np.maximum(cnt, 1)
+        sc = np.where(ok_lines, hits * mean_z, 0.0)
+        idx = int(np.argmax(sc))
+        return float(sc[idx]), float(r[idx])
+
+    best_score, best_ang, best_r = 0.0, 0.0, 0.0
+    for a in np.arange(0.0, 180.0, 1.5):
+        sc, r0 = eval_angle(float(a))
+        if sc > best_score:
+            best_score, best_ang, best_r = sc, float(a), r0
+    if best_score < 2.2:
+        return best_score, 0.0, 0.0
+    for da in np.arange(-1.5, 1.51, 0.2):
+        a = (best_ang + float(da)) % 180.0
+        sc, r0 = eval_angle(a)
+        if sc > best_score:
+            best_score, best_ang, best_r = sc, a, r0
+
+    # Measure physical trench width perpendicular to best line using smooth large-scale background
+    rad = math.radians(best_ang)
+    ca, sa = math.cos(rad), math.sin(rad)
+    dr = np.arange(-25.0, 26.0, 1.0)
+    bg_l = ndimage.gaussian_filter(im, sigma=25.0)
+    xs = 228.0 + t[None, :] * ca - (best_r + dr)[:, None] * sa
+    ys = 228.0 + t[None, :] * sa + (best_r + dr)[:, None] * ca
+    valid = (xs >= 8) & (xs <= 447) & (ys >= 8) & (ys <= 447)
+    xi = np.clip(np.rint(xs).astype(np.int32), 0, 455)
+    yi = np.clip(np.rint(ys).astype(np.int32), 0, 455)
+    prof = np.median(np.where(valid, bg_l[yi, xi] - im[yi, xi], np.nan), axis=1)
+    prof = np.nan_to_num(prof, nan=0.0)
+    pk = float(prof.max())
+    width_px = float((prof > max(0.35 * pk, 3.0)).sum()) if pk > 4.0 else 0.0
+    return best_score, round(best_ang % 180.0, 2), width_px
+
+
+def mask_geometry(mask: np.ndarray) -> tuple[float, float, float, float, float]:
+    ys, xs = np.where(mask)
+    cx, cy = float(xs.mean()), float(ys.mean())
+    pts = np.stack([xs - cx, ys - cy], axis=1)
+    cov = np.cov(pts.T) if len(pts) > 2 else np.eye(2)
+    evals, evecs = np.linalg.eigh(cov)
+    asp = float(np.sqrt(max(evals[1], 1e-6) / max(evals[0], 1e-6)))
+    vx, vy = evecs[:, 1]
+    ang = float(math.degrees(math.atan2(vy, vx)) % 180.0)
+    span = float(math.hypot(xs.max() - xs.min(), ys.max() - ys.min()))
+    return asp, ang, span, cx, cy
+
+
 def shading_dipole_vector(im: np.ndarray, mask: np.ndarray, bg: np.ndarray) -> np.ndarray:
-    """Everhart-Thomley 2D topographic shading dipole vector (normalized by background std)."""
     ys, xs = np.where(mask)
     cx, cy = float(xs.mean()), float(ys.mean())
     sig = im[mask] - bg[mask]
@@ -111,24 +156,33 @@ def shading_dipole_vector(im: np.ndarray, mask: np.ndarray, bg: np.ndarray) -> n
     return np.array([dx, dy], dtype=np.float64)
 
 
-# Calibrate topographic relief axis directly from the two same-instrument references
-im_ref_part = np.array(Image.open(refs_dir / "ref_particle.png").convert("L"), dtype=np.float32)
-im_ref_pit = np.array(Image.open(refs_dir / "ref_pit.png").convert("L"), dtype=np.float32)
-m_rp, bg_rp = segment_blob_defect(im_ref_part)
-m_rv, bg_rv = segment_blob_defect(im_ref_pit)
-vec_part = shading_dipole_vector(im_ref_part, m_rp, bg_rp)
-vec_pit = shading_dipole_vector(im_ref_pit, m_rv, bg_rv)
+# Calibrate topographic relief axis & scratch linear morphology directly from the 3 same-instrument references
+im_rp = np.array(Image.open(refs_dir / "ref_particle.png").convert("L"), dtype=np.float32)
+im_rv = np.array(Image.open(refs_dir / "ref_pit.png").convert("L"), dtype=np.float32)
+im_rs = np.array(Image.open(refs_dir / "ref_scratch.png").convert("L"), dtype=np.float32)
+m_rp, bg_rp = segment_sem(im_rp)
+m_rv, bg_rv = segment_sem(im_rv)
+m_rs, bg_rs = segment_sem(im_rs)
+vec_part = shading_dipole_vector(im_rp, m_rp, bg_rp)
+vec_pit = shading_dipole_vector(im_rv, m_rv, bg_rv)
 relief_axis = vec_pit - vec_part
 relief_axis = relief_axis / (np.linalg.norm(relief_axis) + 1e-9)
 relief_mid = 0.5 * float(np.dot(vec_part + vec_pit, relief_axis))
+ref_scr_asp, _, ref_scr_span, _, _ = mask_geometry(m_rs)
+scr_asp_thr = max(3.2, 0.33 * ref_scr_asp)
+scr_span_thr = max(250.0, 0.52 * ref_scr_span)
 
 clean_ids = []
 crack_ids = []
 crack_orientations = {}
+scratch_ids = []
+scratch_orientations = {}
 micro_ids = []
+micro_centroids = {}
 mod_particle_ids = []
 mod_pit_ids = []
 critical_ids = []
+critical_relief = {}
 critical_areas = []
 largest_id = None
 largest_area = -1
@@ -138,46 +192,58 @@ for p in img_paths:
     die_id = p.stem
     im = np.array(Image.open(p).convert("L"), dtype=np.float32)
 
-    crack_score, crack_ang = detect_through_crack(im)
-    if crack_score >= 2.5:
+    mask, bg = segment_sem(im)
+    area = int(mask.sum())
+
+    # Check razor-thin through-crack first (fast Radon on elongated or full-frame dark candidates)
+    c_score, c_ang, c_width = detect_through_crack(im)
+    if c_score >= 3.0 and c_width <= 8.0:
         crack_ids.append(die_id)
-        crack_orientations[die_id] = crack_ang
+        crack_orientations[die_id] = c_ang
         continue
 
-    mask, bg = segment_blob_defect(im)
-    area = int(mask.sum())
     if area == 0:
         clean_ids.append(die_id)
         continue
 
-    ys, xs = np.where(mask)
-    centroid = [round(float(xs.mean()), 2), round(float(ys.mean()), 2)]
+    asp, ang, span, cx, cy = mask_geometry(mask)
+    if asp >= scr_asp_thr and span >= scr_span_thr:
+        scratch_ids.append(die_id)
+        scratch_orientations[die_id] = round(ang, 2)
+        continue
+
+    centroid = [round(cx, 2), round(cy, 2)]
     if area < 1000:
         micro_ids.append(die_id)
+        micro_centroids[die_id] = centroid
     elif area <= 10000:
-        vec = shading_dipole_vector(im, mask, bg)
-        proj = float(np.dot(vec, relief_axis))
+        proj = float(np.dot(shading_dipole_vector(im, mask, bg), relief_axis))
         if proj >= relief_mid:
             mod_pit_ids.append(die_id)
         else:
             mod_particle_ids.append(die_id)
     else:
         critical_ids.append(die_id)
+        proj = float(np.dot(shading_dipole_vector(im, mask, bg), relief_axis))
+        critical_relief[die_id] = "pit" if proj >= relief_mid else "particle"
         critical_areas.append(area)
-
-    if area > largest_area:
-        largest_area = area
-        largest_id = die_id
-        largest_centroid = centroid
+        if area > largest_area:
+            largest_area = area
+            largest_id = die_id
+            largest_centroid = centroid
 
 answer = {
     "clean_die_ids": sorted(clean_ids),
-    "linear_crack_die_ids": sorted(crack_ids),
-    "linear_crack_orientations_deg": {k: crack_orientations[k] for k in sorted(crack_orientations)},
+    "through_crack_die_ids": sorted(crack_ids),
+    "through_crack_orientations_deg": {k: crack_orientations[k] for k in sorted(crack_orientations)},
+    "surface_scratch_die_ids": sorted(scratch_ids),
+    "surface_scratch_orientations_deg": {k: scratch_orientations[k] for k in sorted(scratch_orientations)},
     "micro_defect_die_ids": sorted(micro_ids),
+    "micro_defect_centroids_xy": {k: micro_centroids[k] for k in sorted(micro_centroids)},
     "moderate_particle_die_ids": sorted(mod_particle_ids),
     "moderate_pit_die_ids": sorted(mod_pit_ids),
     "critical_reject_ids": sorted(critical_ids),
+    "critical_reject_relief": {k: critical_relief[k] for k in sorted(critical_relief)},
     "total_defective_dies": len(img_paths) - len(clean_ids),
     "largest_defect_die_id": largest_id,
     "largest_defect_area_px": int(largest_area),
@@ -188,8 +254,8 @@ answer = {
 out_path = Path("/workspace/answer.json")
 out_path.write_text(json.dumps(answer, indent=2) + "\n", encoding="utf-8")
 print(
-    f"Wrote {out_path}: clean={len(clean_ids)}, cracks={len(crack_ids)}, "
-    f"micro={len(micro_ids)}, mod_part={len(mod_particle_ids)}, mod_pit={len(mod_pit_ids)}, "
-    f"critical={len(critical_ids)}, largest={largest_id} ({largest_area} px)"
+    f"Wrote {out_path}: clean={len(clean_ids)}, crack={len(crack_ids)}, scratch={len(scratch_ids)}, "
+    f"micro={len(micro_ids)}, mod_p={len(mod_particle_ids)}, mod_v={len(mod_pit_ids)}, "
+    f"crit={len(critical_ids)}, largest={largest_id} ({largest_area} px)"
 )
 PY
