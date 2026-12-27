@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests for ind-wafer-sem-metrology-001 offline verifier."""
+"""Unit tests for ind-wafer-sem-metrology-001 offline verifier (v6)."""
 
 from __future__ import annotations
 
@@ -19,12 +19,20 @@ spec.loader.exec_module(mod)
 def perfect_pred() -> dict:
     return {
         "clean_die_ids": list(GT["clean_die_ids"]),
-        "linear_crack_die_ids": list(GT["linear_crack_die_ids"]),
-        "linear_crack_orientations_deg": dict(GT["linear_crack_orientations_deg"]),
+        "through_crack_die_ids": list(GT["through_crack_die_ids"]),
+        "through_crack_orientations_deg": dict(GT["through_crack_orientations_deg"]),
+        "surface_scratch_die_ids": list(GT["surface_scratch_die_ids"]),
+        "surface_scratch_orientations_deg": dict(GT["surface_scratch_orientations_deg"]),
+        "charred_burn_die_ids": list(GT["charred_burn_die_ids"]),
+        "charred_burn_centroids_xy": {k: list(v) for k, v in GT["charred_burn_centroids_xy"].items()},
         "micro_defect_die_ids": list(GT["micro_defect_die_ids"]),
+        "micro_defect_centroids_xy": {k: list(v) for k, v in GT["micro_defect_centroids_xy"].items()},
         "moderate_particle_die_ids": list(GT["moderate_particle_die_ids"]),
         "moderate_pit_die_ids": list(GT["moderate_pit_die_ids"]),
         "critical_reject_ids": list(GT["critical_reject_ids"]),
+        "critical_reject_relief": dict(GT["critical_reject_relief"]),
+        "critical_reject_centroids_xy": {k: list(v) for k, v in GT["critical_reject_centroids_xy"].items()},
+        "top3_critical_die_ids_descending": list(GT["top3_critical_die_ids_descending"]),
         "total_defective_dies": GT["total_defective_dies"],
         "largest_defect_die_id": GT["largest_defect_die_id"],
         "largest_defect_area_px": GT["largest_defect_area_px"],
@@ -37,38 +45,35 @@ def main() -> None:
     rew, rep = mod.evaluate(GT, perfect_pred())
     assert rew == 1, f"Exact GT should pass: {rep}"
 
-    # Swap 1 moderate particle and 1 moderate pit -> MUST FAIL (F1 == 1.0 hard gate!)
+    # Swapping 1 moderate particle and 1 moderate pit must fail
     p = perfect_pred()
-    p_id = p["moderate_particle_die_ids"].pop()
-    v_id = p["moderate_pit_die_ids"].pop()
-    p["moderate_particle_die_ids"].append(v_id)
-    p["moderate_pit_die_ids"].append(p_id)
+    p["moderate_particle_die_ids"][0], p["moderate_pit_die_ids"][0] = (
+        p["moderate_pit_die_ids"][0],
+        p["moderate_particle_die_ids"][0],
+    )
     rew, _ = mod.evaluate(GT, p)
-    assert rew == 0, "Swapping even 1 particle and 1 pit must fail"
+    assert rew == 0, "Swapping convex particle and concave pit must fail"
 
-    # Drop 1 micro-defect into moderate_particle -> MUST FAIL
+    # Bad critical area (> 4.0% relative error) must fail
     p = perfect_pred()
-    m_id = p["micro_defect_die_ids"].pop()
-    p["moderate_particle_die_ids"].append(m_id)
+    p["largest_defect_area_px"] = int(round(GT["largest_defect_area_px"] * 1.06))
     rew, _ = mod.evaluate(GT, p)
-    assert rew == 0, "Misclassifying even 1 micro defect must fail"
+    assert rew == 0, "Critical area error > 4.0% must fail"
 
-    # Crack angle off by 3.0 deg (> 2.0 deg) -> MUST FAIL
+    # Bad surface scratch orientation (> 3.0 deg) must fail
     p = perfect_pred()
-    first_crack = GT["linear_crack_die_ids"][0]
-    p["linear_crack_orientations_deg"][first_crack] = (GT["linear_crack_orientations_deg"][first_crack] + 3.0) % 180.0
+    first_scr = next(iter(p["surface_scratch_orientations_deg"]))
+    p["surface_scratch_orientations_deg"][first_scr] = (p["surface_scratch_orientations_deg"][first_scr] + 8.0) % 180.0
     rew, _ = mod.evaluate(GT, p)
-    assert rew == 0, "Crack angle error > 2.0 deg must fail"
+    assert rew == 0, "Bad scratch orientation must fail"
 
-    # Within-tolerance metrology should pass
+    # Bad top-3 critical ranking must fail
     p = perfect_pred()
-    p["largest_defect_area_px"] = int(round(GT["largest_defect_area_px"] * 1.04))
-    p["largest_defect_centroid_xy"] = [GT["largest_defect_centroid_xy"][0] + 3.0, GT["largest_defect_centroid_xy"][1] - 2.0]
-    p["critical_group_mean_area_px"] = round(GT["critical_group_mean_area_px"] * 0.96, 1)
-    rew, rep = mod.evaluate(GT, p)
-    assert rew == 1, f"Within-tolerance metrology should pass: {rep}"
+    p["top3_critical_die_ids_descending"] = list(reversed(p["top3_critical_die_ids_descending"]))
+    rew, _ = mod.evaluate(GT, p)
+    assert rew == 0, "Wrong top-3 critical ranking must fail"
 
-    print("All 5 unit tests PASSED for v4 ind-wafer-sem-metrology-001!")
+    print("All 5 unit tests PASSED for v6 ind-wafer-sem-metrology-001!")
 
 
 if __name__ == "__main__":
