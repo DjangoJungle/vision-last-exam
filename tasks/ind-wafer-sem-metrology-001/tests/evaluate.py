@@ -284,6 +284,22 @@ def evaluate(gt: dict[str, Any], pred: Any) -> tuple[int, dict[str, Any]]:
     return (1 if all_passed else 0), report
 
 
+def _strict_object_pairs_hook(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    seen_norm: set[str] = set()
+    for k, v in pairs:
+        norm = k.strip()
+        if k in out or norm in seen_norm:
+            raise ValueError(f"Duplicate or whitespace-colliding JSON key: {k!r}")
+        seen_norm.add(norm)
+        out[k] = v
+    return out
+
+
+def load_json_strict(text: str) -> Any:
+    return json.loads(text, object_pairs_hook=_strict_object_pairs_hook)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--gt", required=True)
@@ -305,7 +321,7 @@ def main() -> int:
         }
     else:
         try:
-            pred = json.loads(pred_path.read_text(encoding="utf-8"))
+            pred = load_json_strict(pred_path.read_text(encoding="utf-8"))
         except Exception as exc:
             reward = 0
             report = {

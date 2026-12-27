@@ -1,0 +1,19 @@
+Third-Party Dataset Attribution & License Notice
+================================================
+
+Task ID: ind-wafer-sem-metrology-001
+
+Source Dataset:
+  Carinthia-S: Semiconductor Wafer SEM Defect Segmentation Dataset
+  Repository / DOI: https://doi.org/10.5281/zenodo.16895427 (Zenodo record 16895427)
+  License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+  License URL: https://creativecommons.org/licenses/by/4.0/
+
+Modifications:
+  112 real inorganic semiconductor SEM micrographs (108 blind dies + 4 same-instrument
+  references) were center-cropped from 512x512 to 456x456 to remove SEM frame borders
+  without rescaling or synthetic edits, stripped of file metadata, and deterministically
+  anonymized for offline benchmark evaluation.
+
+All task scaffolding, verifier code, and documentation in this directory are licensed
+under the MIT License (see repository root LICENSE).

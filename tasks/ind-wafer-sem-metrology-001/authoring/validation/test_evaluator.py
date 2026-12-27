@@ -73,7 +73,15 @@ def main() -> None:
     rew, _ = mod.evaluate(GT, p)
     assert rew == 0, "Wrong top-3 critical ranking must fail"
 
-    print("All 5 unit tests PASSED for v6 ind-wafer-sem-metrology-001!")
+    # Duplicate or whitespace-colliding JSON keys must be rejected by strict loader
+    for bad_json in ['{"a": 1, "a": 2}', '{"a": 1, " a ": 2}']:
+        try:
+            mod.load_json_strict(bad_json)
+            raise AssertionError(f"Expected ValueError for {bad_json}")
+        except ValueError:
+            pass
+
+    print("All 6 unit tests PASSED for v6 ind-wafer-sem-metrology-001!")
 
 
 if __name__ == "__main__":
