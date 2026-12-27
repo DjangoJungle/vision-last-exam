@@ -12,8 +12,8 @@ from scipy import ndimage
 dies_dir = Path("/workspace/dies")
 refs_dir = Path("/workspace/references")
 img_paths = sorted(dies_dir.glob("die_*.png"))
-if len(img_paths) != 88:
-    raise RuntimeError(f"Expected 88 micrographs in {dies_dir}, found {len(img_paths)}")
+if len(img_paths) != 108:
+    raise RuntimeError(f"Expected 108 micrographs in {dies_dir}, found {len(img_paths)}")
 
 
 def fit_poly3_bg(im: np.ndarray) -> np.ndarray:
@@ -116,7 +116,6 @@ def detect_through_crack(im: np.ndarray) -> tuple[float, float, float]:
         if sc > best_score:
             best_score, best_ang, best_r = sc, a, r0
 
-    # Measure physical trench width perpendicular to best line using smooth large-scale background
     rad = math.radians(best_ang)
     ca, sa = math.cos(rad), math.sin(rad)
     dr = np.arange(-25.0, 26.0, 1.0)
@@ -156,37 +155,79 @@ def shading_dipole_vector(im: np.ndarray, mask: np.ndarray, bg: np.ndarray) -> n
     return np.array([dx, dy], dtype=np.float64)
 
 
-# Calibrate topographic relief axis & scratch linear morphology directly from the 3 same-instrument references
+def segment_particle_body(im: np.ndarray) -> np.ndarray:
+    """Segment textured/sharp-edged 3D convex particle body while excluding smooth SEM cast shadows."""
+    sm = ndimage.gaussian_filter(im, sigma=1.2)
+    grad = np.hypot(ndimage.sobel(sm, axis=1), ndimage.sobel(sm, axis=0))
+    gmed = float(np.median(grad))
+    gmad = max(1.4826 * float(np.median(np.abs(grad - gmed))), 1.0)
+    zg = (grad - gmed) / gmad
+
+    lm = ndimage.uniform_filter(im, size=5)
+    ls = np.sqrt(np.maximum(ndimage.uniform_filter(im * im, size=5) - lm * lm, 0.0))
+    smed = float(np.median(ls))
+    smad = max(1.4826 * float(np.median(np.abs(ls - smed))), 0.6)
+    zt = (ls - smed) / smad
+
+    edge = (zg > 5.0) | (zt > 4.2)
+    edge = ndimage.binary_closing(edge, structure=np.ones((13, 13)))
+    body = ndimage.binary_fill_holes(edge)
+    body = ndimage.binary_erosion(body, structure=np.ones((5, 5)))
+    body = ndimage.binary_opening(body, structure=np.ones((7, 7)))
+    body = ndimage.binary_dilation(body, structure=np.ones((3, 3)))
+    lb, n = ndimage.label(body)
+    if n == 0:
+        return body
+    sizes = [int((lb == i).sum()) for i in range(1, n + 1)]
+    return lb == (1 + int(np.argmax(sizes)))
+
+
+def burn_signature(im: np.ndarray, mask: np.ndarray, bg: np.ndarray) -> tuple[float, float]:
+    sig = im[mask] - bg[mask]
+    mean_drop = -float(sig.mean())
+    bright_frac = float((sig > 12.0).mean())
+    return mean_drop, bright_frac
+
+
+# Calibrate 3D topographic relief axis, scratch morphology, and carbonized burn signature from all 4 references
 im_rp = np.array(Image.open(refs_dir / "ref_particle.png").convert("L"), dtype=np.float32)
 im_rv = np.array(Image.open(refs_dir / "ref_pit.png").convert("L"), dtype=np.float32)
 im_rs = np.array(Image.open(refs_dir / "ref_scratch.png").convert("L"), dtype=np.float32)
+im_rb = np.array(Image.open(refs_dir / "ref_burn.png").convert("L"), dtype=np.float32)
 m_rp, bg_rp = segment_sem(im_rp)
 m_rv, bg_rv = segment_sem(im_rv)
 m_rs, bg_rs = segment_sem(im_rs)
+m_rb, bg_rb = segment_sem(im_rb)
+
 vec_part = shading_dipole_vector(im_rp, m_rp, bg_rp)
 vec_pit = shading_dipole_vector(im_rv, m_rv, bg_rv)
 relief_axis = vec_pit - vec_part
 relief_axis = relief_axis / (np.linalg.norm(relief_axis) + 1e-9)
 relief_mid = 0.5 * float(np.dot(vec_part + vec_pit, relief_axis))
+
 ref_scr_asp, _, ref_scr_span, _, _ = mask_geometry(m_rs)
 scr_asp_thr = max(3.2, 0.33 * ref_scr_asp)
 scr_span_thr = max(250.0, 0.52 * ref_scr_span)
+
+ref_burn_drop, ref_burn_br = burn_signature(im_rb, m_rb, bg_rb)
+burn_drop_thr = 0.80 * ref_burn_drop
+burn_br_thr = max(0.01, ref_burn_br + 0.01)
 
 clean_ids = []
 crack_ids = []
 crack_orientations = {}
 scratch_ids = []
 scratch_orientations = {}
+burn_ids = []
+burn_centroids = {}
 micro_ids = []
 micro_centroids = {}
 mod_particle_ids = []
 mod_pit_ids = []
 critical_ids = []
 critical_relief = {}
-critical_areas = []
-largest_id = None
-largest_area = -1
-largest_centroid = None
+critical_centroids = {}
+critical_areas = {}
 
 for p in img_paths:
     die_id = p.stem
@@ -195,7 +236,6 @@ for p in img_paths:
     mask, bg = segment_sem(im)
     area = int(mask.sum())
 
-    # Check razor-thin through-crack first (fast Radon on elongated or full-frame dark candidates)
     c_score, c_ang, c_width = detect_through_crack(im)
     if c_score >= 3.0 and c_width <= 8.0:
         crack_ids.append(die_id)
@@ -213,6 +253,12 @@ for p in img_paths:
         continue
 
     centroid = [round(cx, 2), round(cy, 2)]
+    mdrop, br_f = burn_signature(im, mask, bg)
+    if area >= 1000 and mdrop >= burn_drop_thr and br_f <= burn_br_thr:
+        burn_ids.append(die_id)
+        burn_centroids[die_id] = centroid
+        continue
+
     if area < 1000:
         micro_ids.append(die_id)
         micro_centroids[die_id] = centroid
@@ -225,12 +271,25 @@ for p in img_paths:
     else:
         critical_ids.append(die_id)
         proj = float(np.dot(shading_dipole_vector(im, mask, bg), relief_axis))
-        critical_relief[die_id] = "pit" if proj >= relief_mid else "particle"
-        critical_areas.append(area)
-        if area > largest_area:
-            largest_area = area
-            largest_id = die_id
-            largest_centroid = centroid
+        rel = "pit" if proj >= relief_mid else "particle"
+        critical_relief[die_id] = rel
+        if rel == "particle":
+            pmask = segment_particle_body(im)
+            if pmask.sum() >= 5000:
+                py, px = np.where(pmask)
+                critical_centroids[die_id] = [round(float(px.mean()), 2), round(float(py.mean()), 2)]
+                critical_areas[die_id] = int(pmask.sum())
+            else:
+                critical_centroids[die_id] = centroid
+                critical_areas[die_id] = area
+        else:
+            critical_centroids[die_id] = centroid
+            critical_areas[die_id] = area
+
+crit_ranked = sorted(critical_areas.items(), key=lambda kv: -kv[1])
+top3_crit = [k for k, _ in crit_ranked[:3]]
+largest_id, largest_area = crit_ranked[0]
+largest_centroid = critical_centroids[largest_id]
 
 answer = {
     "clean_die_ids": sorted(clean_ids),
@@ -238,24 +297,28 @@ answer = {
     "through_crack_orientations_deg": {k: crack_orientations[k] for k in sorted(crack_orientations)},
     "surface_scratch_die_ids": sorted(scratch_ids),
     "surface_scratch_orientations_deg": {k: scratch_orientations[k] for k in sorted(scratch_orientations)},
+    "charred_burn_die_ids": sorted(burn_ids),
+    "charred_burn_centroids_xy": {k: burn_centroids[k] for k in sorted(burn_centroids)},
     "micro_defect_die_ids": sorted(micro_ids),
     "micro_defect_centroids_xy": {k: micro_centroids[k] for k in sorted(micro_centroids)},
     "moderate_particle_die_ids": sorted(mod_particle_ids),
     "moderate_pit_die_ids": sorted(mod_pit_ids),
     "critical_reject_ids": sorted(critical_ids),
     "critical_reject_relief": {k: critical_relief[k] for k in sorted(critical_relief)},
+    "critical_reject_centroids_xy": {k: critical_centroids[k] for k in sorted(critical_centroids)},
+    "top3_critical_die_ids_descending": top3_crit,
     "total_defective_dies": len(img_paths) - len(clean_ids),
     "largest_defect_die_id": largest_id,
     "largest_defect_area_px": int(largest_area),
     "largest_defect_centroid_xy": largest_centroid,
-    "critical_group_mean_area_px": round(float(np.mean(critical_areas)), 2) if critical_areas else 0.0,
+    "critical_group_mean_area_px": round(float(np.mean(list(critical_areas.values()))), 2),
 }
 
 out_path = Path("/workspace/answer.json")
 out_path.write_text(json.dumps(answer, indent=2) + "\n", encoding="utf-8")
 print(
     f"Wrote {out_path}: clean={len(clean_ids)}, crack={len(crack_ids)}, scratch={len(scratch_ids)}, "
-    f"micro={len(micro_ids)}, mod_p={len(mod_particle_ids)}, mod_v={len(mod_pit_ids)}, "
-    f"crit={len(critical_ids)}, largest={largest_id} ({largest_area} px)"
+    f"burn={len(burn_ids)}, micro={len(micro_ids)}, mod_p={len(mod_particle_ids)}, mod_v={len(mod_pit_ids)}, "
+    f"crit={len(critical_ids)}, top3={top3_crit}, largest={largest_id} ({largest_area} px)"
 )
 PY

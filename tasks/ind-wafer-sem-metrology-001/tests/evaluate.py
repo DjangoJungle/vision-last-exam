@@ -9,9 +9,10 @@ import math
 from pathlib import Path
 from typing import Any
 
-AREA_REL_TOL = 0.045
+AREA_REL_TOL = 0.040
 CENTROID_TOL_PX = 4.5
-MICRO_CENTROID_TOL_PX = 6.0
+PER_DIE_CENTROID_TOL_PX = 5.0
+CRITICAL_CENTROID_TOL_PX = 8.0
 CRACK_ANGLE_TOL_DEG = 2.0
 SCRATCH_ANGLE_TOL_DEG = 3.0
 
@@ -74,6 +75,29 @@ def check_angles(
     return ok, max_err
 
 
+def check_centroids(
+    pred: dict[str, Any], key: str, gt_map: dict[str, list[float]], tol: float, errors: list[str]
+) -> tuple[bool, float | None]:
+    raw = pred.get(key)
+    if not isinstance(raw, dict):
+        errors.append(f"{key} must be a JSON object")
+        return False, None
+    errs: list[float] = []
+    ok = True
+    for cid, gxy in gt_map.items():
+        pxy = raw.get(cid)
+        if isinstance(pxy, list) and len(pxy) == 2 and is_number(pxy[0]) and is_number(pxy[1]):
+            err = math.hypot(float(pxy[0]) - float(gxy[0]), float(pxy[1]) - float(gxy[1]))
+            errs.append(err)
+            if err > tol:
+                ok = False
+        else:
+            ok = False
+            errors.append(f"{key}[{cid!r}] missing or invalid [x, y]")
+    max_err = round(max(errs), 3) if errs and len(errs) == len(gt_map) else None
+    return ok, max_err
+
+
 def evaluate(gt: dict[str, Any], pred: Any) -> tuple[int, dict[str, Any]]:
     report: dict[str, Any] = {
         "task_id": gt["task_id"],
@@ -92,6 +116,7 @@ def evaluate(gt: dict[str, Any], pred: Any) -> tuple[int, dict[str, Any]]:
         "clean_die_ids",
         "through_crack_die_ids",
         "surface_scratch_die_ids",
+        "charred_burn_die_ids",
         "micro_defect_die_ids",
         "moderate_particle_die_ids",
         "moderate_pit_die_ids",
@@ -112,7 +137,7 @@ def evaluate(gt: dict[str, Any], pred: Any) -> tuple[int, dict[str, Any]]:
         union_all = set().union(*(pred_sets[k] for k in cat_keys if pred_sets[k] is not None))
         if union_all != valid_ids:
             report["errors"].append(
-                f"Seven category sets must partition all {len(valid_ids)} dies (covered {len(union_all)})"
+                f"Eight category sets must partition all {len(valid_ids)} dies (covered {len(union_all)})"
             )
 
     exact_flags: dict[str, bool] = {}
@@ -131,26 +156,15 @@ def evaluate(gt: dict[str, Any], pred: Any) -> tuple[int, dict[str, Any]]:
         pred, "surface_scratch_orientations_deg", gt["surface_scratch_orientations_deg"], SCRATCH_ANGLE_TOL_DEG, report["errors"]
     )
 
-    # Micro-defect per-die centroid localization
-    gt_micro_xy: dict[str, list[float]] = gt["micro_defect_centroids_xy"]
-    pred_micro_xy = pred.get("micro_defect_centroids_xy")
-    micro_xy_ok = False
-    micro_errs: list[float] = []
-    if not isinstance(pred_micro_xy, dict):
-        report["errors"].append("micro_defect_centroids_xy must be a JSON object")
-    else:
-        micro_xy_ok = True
-        for mid, gxy in gt_micro_xy.items():
-            pxy = pred_micro_xy.get(mid)
-            if isinstance(pxy, list) and len(pxy) == 2 and is_number(pxy[0]) and is_number(pxy[1]):
-                err = math.hypot(float(pxy[0]) - float(gxy[0]), float(pxy[1]) - float(gxy[1]))
-                micro_errs.append(err)
-                if err > MICRO_CENTROID_TOL_PX:
-                    micro_xy_ok = False
-            else:
-                micro_xy_ok = False
-                report["errors"].append(f"micro_defect_centroids_xy[{mid!r}] missing or invalid [x, y]")
-    max_micro_err = round(max(micro_errs), 3) if micro_errs and len(micro_errs) == len(gt_micro_xy) else None
+    burn_xy_ok, max_burn_err = check_centroids(
+        pred, "charred_burn_centroids_xy", gt["charred_burn_centroids_xy"], PER_DIE_CENTROID_TOL_PX, report["errors"]
+    )
+    micro_xy_ok, max_micro_err = check_centroids(
+        pred, "micro_defect_centroids_xy", gt["micro_defect_centroids_xy"], PER_DIE_CENTROID_TOL_PX, report["errors"]
+    )
+    crit_xy_ok, max_crit_xy_err = check_centroids(
+        pred, "critical_reject_centroids_xy", gt["critical_reject_centroids_xy"], CRITICAL_CENTROID_TOL_PX, report["errors"]
+    )
 
     # Critical-reject 3D relief classification
     gt_crit_rel: dict[str, str] = gt["critical_reject_relief"]
@@ -163,6 +177,12 @@ def evaluate(gt: dict[str, Any], pred: Any) -> tuple[int, dict[str, Any]]:
         correct = sum(1 for k, v in gt_crit_rel.items() if pred_crit_rel.get(k) == v)
         crit_rel_acc = round(correct / len(gt_crit_rel), 4) if gt_crit_rel else 1.0
         crit_rel_ok = (correct == len(gt_crit_rel)) and (set(pred_crit_rel.keys()) == set(gt_crit_rel.keys()))
+
+    # Top-3 critical rejects ordered descending by area
+    pred_top3 = pred.get("top3_critical_die_ids_descending")
+    top3_ok = isinstance(pred_top3, list) and pred_top3 == gt["top3_critical_die_ids_descending"]
+    if not isinstance(pred_top3, list) or not all(isinstance(x, str) for x in pred_top3):
+        report["errors"].append("top3_critical_die_ids_descending must be a list of 3 die ID strings")
 
     # Total defective count
     pred_total_def = pred.get("total_defective_dies")
@@ -225,10 +245,15 @@ def evaluate(gt: dict[str, Any], pred: Any) -> tuple[int, dict[str, Any]]:
         "through_crack_max_angle_err_deg": max_crack_angle_err,
         "surface_scratch_angles_ok": scratch_angles_ok,
         "surface_scratch_max_angle_err_deg": max_scratch_angle_err,
+        "charred_burn_centroids_ok": burn_xy_ok,
+        "charred_burn_max_centroid_err_px": max_burn_err,
         "micro_defect_centroids_ok": micro_xy_ok,
         "micro_defect_max_centroid_err_px": max_micro_err,
+        "critical_reject_centroids_ok": crit_xy_ok,
+        "critical_reject_max_centroid_err_px": max_crit_xy_err,
         "critical_reject_relief_ok": crit_rel_ok,
         "critical_reject_relief_acc": crit_rel_acc,
+        "top3_critical_exact": top3_ok,
         "total_defective_exact": total_def_ok,
         "largest_id_exact": largest_id_ok,
         "largest_area_rel_err": round(largest_area_rel_err, 5) if largest_area_rel_err is not None else None,
@@ -244,8 +269,11 @@ def evaluate(gt: dict[str, Any], pred: Any) -> tuple[int, dict[str, Any]]:
         and all(exact_flags.values())
         and crack_angles_ok
         and scratch_angles_ok
+        and burn_xy_ok
         and micro_xy_ok
+        and crit_xy_ok
         and crit_rel_ok
+        and top3_ok
         and total_def_ok
         and largest_id_ok
         and largest_area_ok
