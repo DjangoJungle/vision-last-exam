@@ -59,8 +59,12 @@ def check_angles(
     if not isinstance(raw, dict):
         errors.append(f"{key} must be a JSON object")
         return False, None
-    errs: list[float] = []
     ok = True
+    extra = set(raw.keys()) - set(gt_map.keys())
+    if extra:
+        ok = False
+        errors.append(f"{key} contains unexpected extra keys: {sorted(extra)[:5]}")
+    errs: list[float] = []
     for cid, gt_a in gt_map.items():
         pa = raw.get(cid)
         if is_number(pa):
@@ -82,8 +86,12 @@ def check_centroids(
     if not isinstance(raw, dict):
         errors.append(f"{key} must be a JSON object")
         return False, None
-    errs: list[float] = []
     ok = True
+    extra = set(raw.keys()) - set(gt_map.keys())
+    if extra:
+        ok = False
+        errors.append(f"{key} contains unexpected extra keys: {sorted(extra)[:5]}")
+    errs: list[float] = []
     for cid, gxy in gt_map.items():
         pxy = raw.get(cid)
         if isinstance(pxy, list) and len(pxy) == 2 and is_number(pxy[0]) and is_number(pxy[1]):
@@ -109,6 +117,32 @@ def evaluate(gt: dict[str, Any], pred: Any) -> tuple[int, dict[str, Any]]:
     if not isinstance(pred, dict):
         report["errors"].append("prediction root must be a JSON object")
         return 0, report
+
+    expected_top_keys = {
+        "clean_die_ids",
+        "through_crack_die_ids",
+        "through_crack_orientations_deg",
+        "surface_scratch_die_ids",
+        "surface_scratch_orientations_deg",
+        "charred_burn_die_ids",
+        "charred_burn_centroids_xy",
+        "micro_defect_die_ids",
+        "micro_defect_centroids_xy",
+        "moderate_particle_die_ids",
+        "moderate_pit_die_ids",
+        "critical_reject_ids",
+        "critical_reject_relief",
+        "critical_reject_centroids_xy",
+        "top3_critical_die_ids_descending",
+        "total_defective_dies",
+        "largest_defect_die_id",
+        "largest_defect_area_px",
+        "largest_defect_centroid_xy",
+        "critical_group_mean_area_px",
+    }
+    extra_top = set(pred.keys()) - expected_top_keys
+    if extra_top:
+        report["errors"].append(f"Unexpected extra top-level keys: {sorted(extra_top)}")
 
     valid_ids = {f"die_{i:03d}" for i in range(1, int(gt["image_count"]) + 1)}
 

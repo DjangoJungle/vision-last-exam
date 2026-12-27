@@ -73,6 +73,22 @@ def main() -> None:
     rew, _ = mod.evaluate(GT, p)
     assert rew == 0, "Wrong top-3 critical ranking must fail"
 
+    # Extra keys in angle/centroid/relief mappings or top-level JSON must be rejected
+    p = perfect_pred()
+    p["through_crack_orientations_deg"]["die_999"] = 45.0
+    rew, _ = mod.evaluate(GT, p)
+    assert rew == 0, "Extra key in through_crack_orientations_deg must fail"
+
+    p = perfect_pred()
+    p["micro_defect_centroids_xy"]["die_999"] = [100.0, 100.0]
+    rew, _ = mod.evaluate(GT, p)
+    assert rew == 0, "Extra key in micro_defect_centroids_xy must fail"
+
+    p = perfect_pred()
+    p["unexpected_extra_field"] = 123
+    rew, _ = mod.evaluate(GT, p)
+    assert rew == 0, "Extra top-level key must fail"
+
     # Duplicate or whitespace-colliding JSON keys must be rejected by strict loader
     for bad_json in ['{"a": 1, "a": 2}', '{"a": 1, " a ": 2}']:
         try:
@@ -81,7 +97,7 @@ def main() -> None:
         except ValueError:
             pass
 
-    print("All 6 unit tests PASSED for v6 ind-wafer-sem-metrology-001!")
+    print("All 9 unit tests PASSED for v6 ind-wafer-sem-metrology-001!")
 
 
 if __name__ == "__main__":
