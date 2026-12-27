@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests for trans-contrail-adsb-attribution-001 offline verifier."""
+"""Unit tests for trans-contrail-adsb-attribution-001 offline verifier (v8)."""
 
 from __future__ import annotations
 
@@ -21,13 +21,16 @@ def perfect_pred() -> dict:
         "camera_projection_model": GT["camera_projection_model"],
         "camera_focal_length_px": GT["camera_focal_length_px"],
         "camera_azimuth_offset_deg": GT["camera_azimuth_offset_deg"],
+        "camera_principal_point_xy": list(GT["camera_principal_point_xy"]),
         "clock_offset_sec": GT["clock_offset_sec"],
         "anchored_contrail_forming_flights": list(GT["anchored_contrail_forming_flights"]),
         "anchored_non_forming_high_altitude_flights": list(GT["anchored_non_forming_high_altitude_flights"]),
         "anchored_contrail_peak_frames": dict(GT["anchored_contrail_peak_frames"]),
         "anchored_contrail_forming_mean_altitude_ft": GT["anchored_contrail_forming_mean_altitude_ft"],
         "unanchored_entry_time_sec": dict(GT["unanchored_entry_time_sec"]),
-        "strongest_unanchored_track": GT["strongest_unanchored_track"],
+        "unanchored_inferred_altitude_ft": dict(GT["unanchored_inferred_altitude_ft"]),
+        "jet_stream_wind_speed_mps": GT["jet_stream_wind_speed_mps"],
+        "jet_stream_wind_from_radar_azimuth_deg": GT["jet_stream_wind_from_radar_azimuth_deg"],
     }
 
 
@@ -35,12 +38,17 @@ def main() -> None:
     ok, info = mod.evaluate(perfect_pred(), GT)
     assert ok, f"Exact GT should pass: {info}"
 
-    # Within-tolerance 4D calibration + unanchored times should pass
+    pos_tid = next(k for k, v in GT["unanchored_entry_time_sec"].items() if v is not None)
+    dry_tid = next(k for k, v in GT["unanchored_entry_time_sec"].items() if v is None)
+
+    # Within-tolerance prediction should pass
     p = perfect_pred()
     p["camera_focal_length_px"] += 3.0
     p["camera_azimuth_offset_deg"] = (GT["camera_azimuth_offset_deg"] - 1.2) % 360.0
+    p["camera_principal_point_xy"] = [GT["camera_principal_point_xy"][0] + 3.0, GT["camera_principal_point_xy"][1] - 3.0]
     p["clock_offset_sec"] += 10.0
-    p["unanchored_entry_time_sec"]["ANON-01"] -= 25.0
+    p["unanchored_entry_time_sec"][pos_tid] -= 15.0
+    p["unanchored_inferred_altitude_ft"][pos_tid] += 2000.0
     ok, info = mod.evaluate(p, GT)
     assert ok, f"Within-tolerance prediction should pass: {info}"
 
@@ -50,38 +58,39 @@ def main() -> None:
     ok, _ = mod.evaluate(p, GT)
     assert not ok, "Wrong projection model must fail"
 
-    # Wrong clock offset (> 12 s) must fail
+    # Off-center principal point error (> 5 px) must fail
     p = perfect_pred()
-    p["clock_offset_sec"] += 20.0
+    p["camera_principal_point_xy"] = [450.0, 450.0]
     ok, _ = mod.evaluate(p, GT)
-    assert not ok, "Large clock offset error must fail"
+    assert not ok, "Uncalibrated image-center principal point must fail"
 
-    # Single missed anchored contrail flight must fail (F1 == 1.0 hard gate)
+    # Single missed anchored contrail flight must fail
     p = perfect_pred()
     dropped = p["anchored_contrail_forming_flights"].pop()
     del p["anchored_contrail_peak_frames"][dropped]
     ok, _ = mod.evaluate(p, GT)
     assert not ok, "Missing even 1 anchored contrail flight must fail"
 
-    # Single bad unanchored entry time (> 30 s) must fail (All-5 hard gate)
+    # Single false-positive Mode-A dry decoy must fail
     p = perfect_pred()
-    p["unanchored_entry_time_sec"]["ANON-03"] += 45.0
+    p["unanchored_entry_time_sec"][dry_tid] = 1000.0
+    p["unanchored_inferred_altitude_ft"][dry_tid] = 36000.0
     ok, _ = mod.evaluate(p, GT)
-    assert not ok, "Single failed unanchored entry time must fail"
+    assert not ok, "False positive on dry Mode-A decoy must fail"
 
-    # Wrong strongest unanchored track must fail
+    # Single Mode-A altitude error (> 2500 ft) must fail
     p = perfect_pred()
-    p["strongest_unanchored_track"] = "ANON-01"
+    p["unanchored_inferred_altitude_ft"][pos_tid] += 3000.0
     ok, _ = mod.evaluate(p, GT)
-    assert not ok, "Wrong strongest unanchored track must fail"
+    assert not ok, "Large Mode-A altitude error must fail"
 
     # Missing key must fail
     p = perfect_pred()
-    del p["clock_offset_sec"]
+    del p["jet_stream_wind_speed_mps"]
     ok, _ = mod.evaluate(p, GT)
     assert not ok, "Missing key must fail"
 
-    print("All 8 unit tests PASSED for v4 trans-contrail-adsb-attribution-001!")
+    print("All 8 unit tests PASSED for v8 trans-contrail-adsb-attribution-001!")
 
 
 if __name__ == "__main__":

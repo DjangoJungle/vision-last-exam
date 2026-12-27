@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Deterministic offline verifier for trans-contrail-adsb-attribution-001 (v7)."""
+"""Deterministic offline verifier for trans-contrail-adsb-attribution-001 (v8)."""
 
 from __future__ import annotations
 

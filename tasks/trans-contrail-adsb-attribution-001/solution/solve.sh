@@ -2,14 +2,15 @@
 set -euo pipefail
 
 python3 - <<'PY'
-"""Reference solver for trans-contrail-adsb-attribution-001 (v7).
+"""Reference solver for trans-contrail-adsb-attribution-001 (v8).
 
-Performs blind 6-DOF camera-and-clock self-calibration (projection model, f, phi0,
-off-center principal point [cx, cy], and clock_offset_sec), estimates upper-level
-jet-stream wind velocity from persistent contrail advection, attributes all 61
-anchored flights, masks attributed anchored wakes, and performs joint 2D
-(entry_time_sec, altitude_ft) 3D-perspective inversion on Mode-A unanchored tracks
-while rejecting dry decoys (null).
+Solves blind 6-DOF camera-and-clock self-calibration from a sparse 20-flight ADS-B
+anchor set (projection model, f, phi0, off-center principal point [cx, cy], and
+clock_offset_sec), estimates upper-level jet-stream wind velocity from persistent
+contrail advection, attributes all 20 anchored flights, masks anchored wakes, and
+solves mass 37-track Mode-A 3D-perspective (entry_time_sec, altitude_ft) inversion
+via global 1-to-1 Hungarian bipartite contrail assignment while rejecting all 15
+dry decoys (null).
 """
 
 from __future__ import annotations
@@ -21,7 +22,7 @@ from pathlib import Path
 
 import cv2
 import numpy as np
-from scipy.optimize import minimize
+from scipy.optimize import linear_sum_assignment, minimize
 
 VIDEO_PATH = Path("/workspace/assets/sky_timelapse.mp4")
 ANCHORED_CSV = Path("/workspace/assets/adsb_tracks.csv")
@@ -395,63 +396,6 @@ def estimate_jet_stream_wind(
     return (float(v_img[0]), float(v_img[1])), round(spd, 2), round(wind_from_radar, 2)
 
 
-def score_modeA_vec(
-    vol: np.ndarray,
-    pts: list[tuple[float, float, float, float]],
-    t0_grid: np.ndarray,
-    alt_ft: float,
-    mode: str,
-    f_px: float,
-    phi_deg: float,
-    cx: float,
-    cy: float,
-    v_img_mps: tuple[float, float],
-) -> np.ndarray:
-    num_frames, height, width = vol.shape
-    sub = pts[::2]
-    ts = np.array([p[0] for p in sub], dtype=np.float64)
-    az = np.deg2rad([p[1] for p in sub])
-    hm = np.array([p[2] for p in sub], dtype=np.float64)
-    alt_m = alt_ft * 0.3048
-    ze_rad = np.arctan(hm / alt_m)
-    r = proj_radius(mode, f_px, ze_rad)
-    ang = az + math.radians(phi_deg)
-    x_base = cx + r * np.sin(ang)
-    y_base = cy - r * np.cos(ang)
-    dx, dy = np.gradient(x_base), np.gradient(y_base)
-    norm = np.hypot(dx, dy) + 1e-6
-    nx, ny = -dy / norm, dx / norm
-    pm = f_px / alt_m
-    vx, vy = v_img_mps
-
-    scores = np.zeros(len(t0_grid), dtype=np.float64)
-    for idx, t0 in enumerate(t0_grid):
-        tv = ts + float(t0)
-        fi = np.ceil(tv / 30.0).astype(np.int32)
-        age = fi * 30.0 - tv
-        xs = x_base + vx * pm * age
-        ys = y_base + vy * pm * age
-        ok = (
-            (fi >= 1)
-            & (fi < num_frames)
-            & (age >= 0.5)
-            & (age <= 28.0)
-            & (xs >= 18.0)
-            & (xs < width - 18.0)
-            & (ys >= 18.0)
-            & (ys < height - 18.0)
-        )
-        if int(ok.sum()) < 20:
-            continue
-        fv = fi[ok]
-        x0, y0 = np.round(xs[ok]).astype(np.int32), np.round(ys[ok]).astype(np.int32)
-        xl, yl = np.round(xs[ok] - 10.0 * nx[ok]).astype(np.int32), np.round(ys[ok] - 10.0 * ny[ok]).astype(np.int32)
-        xr, yr = np.round(xs[ok] + 10.0 * nx[ok]).astype(np.int32), np.round(ys[ok] + 10.0 * ny[ok]).astype(np.int32)
-        val = np.clip(vol[fv, y0, x0] - 0.5 * (vol[fv, yl, xl] + vol[fv, yr, xr]), 0.0, None)
-        scores[idx] = float(val.mean())
-    return scores
-
-
 def main() -> None:
     frames = load_video_frames(VIDEO_PATH)
     red = frames[..., 0].astype(np.float32)
@@ -466,14 +410,14 @@ def main() -> None:
     hp4, hp_full = build_ridge_volumes(luma, red, blue)
     h4, w4 = hp4.shape[1], hp4.shape[2]
 
-    # Collect high-altitude anchored observations for wide-range blind 6-DOF calibration
+    # Collect high-altitude sparse anchored observations for wide-range blind 6-DOF calibration
     s_t, s_az, s_ze = [], [], []
     hi_fids = []
     for fid, pts in sorted(anch_tracks.items()):
         if float(np.median([p[3] for p in pts])) < 28000.0:
             continue
         hi_fids.append(fid)
-        for p in pts[::6]:
+        for p in pts[::4]:
             s_t.append(p[0])
             s_az.append(math.radians(p[1]))
             s_ze.append(math.radians(p[2]))
@@ -496,13 +440,13 @@ def main() -> None:
         for f_val in f_grid:
             r4 = proj_radius(mode, float(f_val), arr_ze) * 0.25
             ok_r = r4 < (w4 * 0.55)
-            if int(ok_r.sum()) < 300:
+            if int(ok_r.sum()) < 150:
                 continue
             rv, azv, tv = r4[ok_r], arr_az[ok_r], arr_t[ok_r]
             for dt in dt_grid:
                 fi = np.ceil((tv + float(dt)) / 30.0).astype(np.int32)
                 ok_t = (fi >= 1) & (fi < num_frames)
-                if int(ok_t.sum()) < 300:
+                if int(ok_t.sum()) < 150:
                     continue
                 fi_t, r_t, az_t = fi[ok_t], rv[ok_t], azv[ok_t]
                 ang = az_t[None, :] + np.deg2rad(phi_grid)[:, None]
@@ -513,7 +457,7 @@ def main() -> None:
                     ys = np.round(cy_c * 0.25 + dy_p).astype(np.int32)
                     ok_xy = (xs >= 3) & (xs < w4 - 3) & (ys >= 3) & (ys < h4 - 3)
                     n_val = ok_xy.sum(axis=1)
-                    valid_phi = n_val >= 300
+                    valid_phi = n_val >= 150
                     if not valid_phi.any():
                         continue
                     xs_c = np.clip(xs, 0, w4 - 1)
@@ -539,14 +483,14 @@ def main() -> None:
     best_mode = max(mode_best, key=lambda m: mode_best[m][0])
     _, (f0, phi0, dt0, cx0, cy0) = mode_best[best_mode]
 
-    # Pass-1 5D refinement on fresh wakes (max_age=10s)
+    # Pass-1 5D refinement on fresh wakes
     def eval_fresh(p: np.ndarray) -> float:
         vals = [
             track_flank_ridge(hp_full, anch_tracks[fid], best_mode, float(p[0]), float(p[1]), float(p[2]), float(p[3]), float(p[4]), max_age=10.0)
             for fid in hi_fids
         ]
         vals.sort(reverse=True)
-        return -float(sum(vals[:18]))
+        return -float(sum(vals[:12]))
 
     p_init1 = np.array([f0, phi0, dt0, cx0, cy0], dtype=np.float64)
     steps1 = np.array([4.0, 2.0, 4.0, 10.0, 10.0], dtype=np.float64)
@@ -559,11 +503,33 @@ def main() -> None:
     )
     f_hat, phi_hat, dt_hat, cx_hat, cy_hat = float(opt1.x[0]), float(opt1.x[1]) % 360.0, float(opt1.x[2]), float(opt1.x[3]), float(opt1.x[4])
 
-    # Pass-1 jet-stream wind vector from high-altitude anchored candidates
-    hi_proj = [project_anchored(anch_tracks[fid], best_mode, f_hat, phi_hat, dt_hat, cx_hat, cy_hat) for fid in hi_fids]
-    v_img_mps, _, _ = estimate_jet_stream_wind(luma, red, blue, hi_proj, f_hat, phi_hat)
+    # Pass-1 jet-stream wind vector: robust 2D (vx, vy) search maximizing wind-advected ridge on sparse high-alt anchors
+    def init_wind_grid(f_c: float, phi_c: float, dt_c: float, cx_c: float, cy_c: float) -> tuple[float, float]:
+        best_sc, best_v = -1.0, (0.0, 0.0)
+        for vx in np.arange(-80.0, 81.0, 16.0):
+            for vy in np.arange(-80.0, 81.0, 16.0):
+                vals = sorted(
+                    (track_flank_ridge(hp_full, anch_tracks[fid], best_mode, f_c, phi_c, dt_c, cx_c, cy_c, max_age=28.0, v_img_mps=(float(vx), float(vy))) for fid in hi_fids),
+                    reverse=True,
+                )
+                sc = float(sum(vals[:12]))
+                if sc > best_sc:
+                    best_sc, best_v = sc, (float(vx), float(vy))
+        vx0, vy0 = best_v
+        for vx in np.arange(vx0 - 12.0, vx0 + 12.5, 4.0):
+            for vy in np.arange(vy0 - 12.0, vy0 + 12.5, 4.0):
+                vals = sorted(
+                    (track_flank_ridge(hp_full, anch_tracks[fid], best_mode, f_c, phi_c, dt_c, cx_c, cy_c, max_age=28.0, v_img_mps=(float(vx), float(vy))) for fid in hi_fids),
+                    reverse=True,
+                )
+                sc = float(sum(vals[:12]))
+                if sc > best_sc:
+                    best_sc, best_v = sc, (float(vx), float(vy))
+        return best_v
 
-    # Pass-2 wind-advected 5D refinement (removes fresh-wake downwind principal-point bias!)
+    v_img_mps = init_wind_grid(f_hat, phi_hat, dt_hat, cx_hat, cy_hat)
+
+    # Pass-2 wind-advected 5D refinement
     def eval_adv(p: np.ndarray) -> float:
         vals = [
             track_flank_ridge(
@@ -574,7 +540,7 @@ def main() -> None:
             for fid in hi_fids
         ]
         vals.sort(reverse=True)
-        return -float(sum(vals[:24]))
+        return -float(sum(vals[:12]))
 
     p_init2 = np.array([f_hat, phi_hat, dt_hat, cx_hat, cy_hat], dtype=np.float64)
     steps2 = np.array([2.5, 1.0, 2.5, 6.0, 6.0], dtype=np.float64)
@@ -591,7 +557,7 @@ def main() -> None:
     cx_final = float(opt2.x[3])
     cy_final = float(opt2.x[4])
 
-    # Score all anchored flights with wind-advected ridge detector
+    # Score all 20 anchored flights
     anch_med_alt = {fid: float(np.median([p[3] for p in pts])) for fid, pts in anch_tracks.items()}
     anch_scores: dict[str, float] = {}
     anch_peaks: dict[str, int] = {}
@@ -601,20 +567,13 @@ def main() -> None:
         anch_scores[fid] = sc
         anch_peaks[fid] = pk
 
-    # Physically persistent contrails require upper-tropospheric temperatures (Schmidt-Appleman: >= 25,000 ft)
     hi_scores = [sc for fid, sc in anch_scores.items() if anch_med_alt[fid] >= 25000.0]
-    thr = choose_bimodal_threshold(hi_scores, floor=1.2)
+    thr = choose_bimodal_threshold(hi_scores, floor=0.25)
     anch_forming = sorted(fid for fid, sc in anch_scores.items() if anch_med_alt[fid] >= 25000.0 and sc >= thr)
     anch_non_forming_hi = sorted(fid for fid, sc in anch_scores.items() if anch_med_alt[fid] >= 30000.0 and sc < thr)
     mean_alt = float(np.mean([anch_med_alt[fid] for fid in anch_forming]))
 
-    # Re-estimate jet-stream wind cleanly from confirmed anchored contrails BEFORE Mode-A inversion!
-    all_matched = [
-        project_anchored(anch_tracks[fid], best_mode, f_final, phi_final, dt_final, cx_final, cy_final)
-        for fid in anch_forming
-    ]
-    v_img_mps, wind_spd, wind_from_az = estimate_jet_stream_wind(luma, red, blue, all_matched, f_final, phi_final)
-
+    # Mask confirmed anchored contrails before global 37-track Mode-A bipartite inversion
     def mask_wake(vol: np.ndarray, ts: np.ndarray, xs: np.ndarray, ys: np.ndarray, alt_ft: float) -> None:
         pm = f_final / max(alt_ft * 0.3048, 3000.0)
         fi_arr = np.ceil(ts / 30.0).astype(np.int32)
@@ -630,60 +589,245 @@ def main() -> None:
             poly = np.stack([ax[m], ay[m]], axis=1).astype(np.int32)
             cv2.polylines(vol[fi_u], [poly], False, 0.0, thickness=24)
 
-    # Mask confirmed anchored contrails before global Mode-A 2D (t0, alt_ft) inversion!
     hp_resid = hp_full.copy()
     for fid in anch_forming:
         ts, xs, ys, alt_ft = project_anchored(anch_tracks[fid], best_mode, f_final, phi_final, dt_final, cx_final, cy_final)
         mask_wake(hp_resid, ts, xs, ys, alt_ft)
 
-    # Greedy mutually-exclusive 2D (entry_time_sec, altitude_ft) inversion across all 10 Mode-A unanchored tracks
-    def best_modeA_fit(vol: np.ndarray, pts: list[tuple[float, float, float, float]]) -> tuple[float, float, float]:
-        dur = pts[-1][0]
-        t_grid = np.arange(0.0, max(1.0, 7170.0 - dur + 30.0), 10.0)
-        alt_grid = np.arange(28000.0, 43001.0, 1000.0)
-        best_c = (-1.0, 0.0, 36000.0)
-        for a_c in alt_grid:
-            scs = score_modeA_vec(vol, pts, t_grid, float(a_c), best_mode, f_final, phi_final, cx_final, cy_final, v_img_mps)
-            k = int(np.argmax(scs))
-            if float(scs[k]) > best_c[0]:
-                best_c = (float(scs[k]), float(t_grid[k]), float(a_c))
-        _, t0_c, a_c = best_c
-        t_fine = np.arange(max(0.0, t0_c - 12.0), t0_c + 12.5, 1.0)
-        best_f = (-1.0, t0_c, a_c)
-        for a_f in np.arange(max(26000.0, a_c - 1500.0), min(45000.0, a_c + 1501.0), 250.0):
-            scs = score_modeA_vec(vol, pts, t_fine, float(a_f), best_mode, f_final, phi_final, cx_final, cy_final, v_img_mps)
-            k = int(np.argmax(scs))
-            if float(scs[k]) > best_f[0]:
-                best_f = (float(scs[k]), float(t_fine[k]), float(a_f))
-        return best_f
+    # Solve globally exclusive 1-to-1 Hungarian assignment (Pass 1 -> EM calibration refinement -> Pass 2!)
+    def run_hungarian_pass(f_cur: float, phi_cur: float, cx_cur: float, cy_cur: float, v_cur: tuple[float, float], vol: np.ndarray, floor: float) -> tuple[dict[str, tuple[float, float, float]], dict[str, float]]:
+        def _curve(pts: list[tuple[float, float, float, float]]) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+            sub = pts[::2]
+            ts = np.array([p[0] for p in sub], dtype=np.float64)
+            az = np.deg2rad([p[1] for p in sub])
+            hm = np.array([p[2] for p in sub], dtype=np.float64)
+            dur = pts[-1][0]
+            t_grid = np.arange(0.0, max(1.0, 7170.0 - dur + 30.0), 10.0)
+            alt_grid = np.arange(29000.0, 42001.0, 1000.0)
+            best_sc = np.zeros(len(t_grid), dtype=np.float64)
+            best_alt = np.full(len(t_grid), 36000.0, dtype=np.float64)
+            vx, vy = v_cur
+            for alt_ft in alt_grid:
+                alt_m = alt_ft * 0.3048
+                ze = np.arctan(hm / alt_m)
+                r = proj_radius(best_mode, f_cur, ze)
+                ang = az + math.radians(phi_cur)
+                xb, yb = cx_cur + r * np.sin(ang), cy_cur - r * np.cos(ang)
+                dx, dy = np.gradient(xb), np.gradient(yb)
+                nm = np.hypot(dx, dy) + 1e-6
+                nx, ny = -dy / nm, dx / nm
+                pm = f_cur / alt_m
+                for i, t0 in enumerate(t_grid):
+                    tv = ts + float(t0)
+                    fi = np.ceil(tv / 30.0).astype(np.int32)
+                    age = fi * 30.0 - tv
+                    xs = xb + vx * pm * age
+                    ys = yb + vy * pm * age
+                    ok = (
+                        (fi >= 1) & (fi < num_frames) & (age >= 0.5) & (age <= 28.0)
+                        & (xs >= 18.0) & (xs < width - 18.0) & (ys >= 18.0) & (ys < height - 18.0)
+                    )
+                    if int(ok.sum()) < 20:
+                        continue
+                    fv = fi[ok]
+                    x0, y0 = np.round(xs[ok]).astype(np.int32), np.round(ys[ok]).astype(np.int32)
+                    xl, yl = np.round(xs[ok] - 10.0 * nx[ok]).astype(np.int32), np.round(ys[ok] - 10.0 * ny[ok]).astype(np.int32)
+                    xr, yr = np.round(xs[ok] + 10.0 * nx[ok]).astype(np.int32), np.round(ys[ok] + 10.0 * ny[ok]).astype(np.int32)
+                    diff = np.clip(vol[fv, y0, x0] - 0.5 * (vol[fv, yl, xl] + vol[fv, yr, xr]), 0.0, None)
+                    sc = float(diff.mean())
+                    if sc > best_sc[i]:
+                        best_sc[i] = sc
+                        best_alt[i] = float(alt_ft)
+            return t_grid, best_sc, best_alt
 
-    remaining = set(unanch_tracks.keys())
-    unanch_best: dict[str, tuple[float, float, float]] = {}
-    while remaining:
-        round_fits = {tid: best_modeA_fit(hp_resid, unanch_tracks[tid]) for tid in sorted(remaining)}
-        top_tid = max(round_fits, key=lambda k: round_fits[k][0])
-        sc_top, t_top, a_top = round_fits[top_tid]
-        unanch_best[top_tid] = (sc_top, t_top, a_top)
-        remaining.remove(top_tid)
-        if sc_top >= 1.0:
-            pts_top = unanch_tracks[top_tid]
-            ts_u = np.array([p[0] + t_top for p in pts_top], dtype=np.float64)
-            ze_u = np.arctan(np.array([p[2] for p in pts_top], dtype=np.float64) / (a_top * 0.3048))
+        def _fine(pts: list[tuple[float, float, float, float]], t_center: float, alt_center: float) -> tuple[float, float, float]:
+            sub = pts[::2]
+            ts = np.array([p[0] for p in sub], dtype=np.float64)
+            az = np.deg2rad([p[1] for p in sub])
+            hm = np.array([p[2] for p in sub], dtype=np.float64)
+            vx, vy = v_cur
+            t_fine = np.arange(max(0.0, t_center - 35.0), min(7170.0, t_center + 36.0), 2.0)
+            best = (-1.0, t_center, alt_center)
+            for alt_ft in np.arange(max(28000.0, alt_center - 3000.0), min(43000.0, alt_center + 3001.0), 500.0):
+                alt_m = alt_ft * 0.3048
+                ze = np.arctan(hm / alt_m)
+                r = proj_radius(best_mode, f_cur, ze)
+                ang = az + math.radians(phi_cur)
+                xb, yb = cx_cur + r * np.sin(ang), cy_cur - r * np.cos(ang)
+                dx, dy = np.gradient(xb), np.gradient(yb)
+                nm = np.hypot(dx, dy) + 1e-6
+                nx, ny = -dy / nm, dx / nm
+                pm = f_cur / alt_m
+                for t0 in t_fine:
+                    tv = ts + float(t0)
+                    fi = np.ceil(tv / 30.0).astype(np.int32)
+                    age = fi * 30.0 - tv
+                    xs = xb + vx * pm * age
+                    ys = yb + vy * pm * age
+                    ok = (
+                        (fi >= 1) & (fi < num_frames) & (age >= 0.5) & (age <= 28.0)
+                        & (xs >= 18.0) & (xs < width - 18.0) & (ys >= 18.0) & (ys < height - 18.0)
+                    )
+                    if int(ok.sum()) < 20:
+                        continue
+                    fv = fi[ok]
+                    x0, y0 = np.round(xs[ok]).astype(np.int32), np.round(ys[ok]).astype(np.int32)
+                    xl, yl = np.round(xs[ok] - 10.0 * nx[ok]).astype(np.int32), np.round(ys[ok] - 10.0 * ny[ok]).astype(np.int32)
+                    xr, yr = np.round(xs[ok] + 10.0 * nx[ok]).astype(np.int32), np.round(ys[ok] + 10.0 * ny[ok]).astype(np.int32)
+                    diff = np.clip(vol[fv, y0, x0] - 0.5 * (vol[fv, yl, xl] + vol[fv, yr, xr]), 0.0, None)
+                    hit_frac = float((diff > 0.6).mean())
+                    comb = float(diff.mean()) * (0.5 + 0.5 * hit_frac)
+                    if comb > best[0]:
+                        best = (comb, float(t0), float(alt_ft))
+            return best
+
+        def _mid(pts: list[tuple[float, float, float, float]], t0: float, alt_ft: float) -> tuple[float, float, float, float]:
+            mid = pts[len(pts) // 2]
+            t_mid = mid[0] + t0
+            ze = math.atan(mid[2] / (alt_ft * 0.3048))
+            r = float(proj_radius(best_mode, f_cur, np.array([ze]))[0])
+            ang = math.radians(mid[1]) + math.radians(phi_cur)
+            xm, ym = cx_cur + r * math.sin(ang), cy_cur - r * math.cos(ang)
+            p0, p1 = pts[0], pts[-1]
+            z0 = math.atan(p0[2] / (alt_ft * 0.3048))
+            z1 = math.atan(p1[2] / (alt_ft * 0.3048))
+            r0 = float(proj_radius(best_mode, f_cur, np.array([z0]))[0])
+            r1 = float(proj_radius(best_mode, f_cur, np.array([z1]))[0])
+            a0, a1 = math.radians(p0[1]) + math.radians(phi_cur), math.radians(p1[1]) + math.radians(phi_cur)
+            hdg = math.degrees(math.atan2((-r1 * math.cos(a1)) - (-r0 * math.cos(a0)), (r1 * math.sin(a1)) - (r0 * math.sin(a0))))
+            return t_mid, xm, ym, hdg
+
+        raw_ev = []
+        for tid in tids:
+            tg, scs, alts = _curve(unanch_tracks[tid])
+            used_t: list[float] = []
+            for k in np.argsort(-scs):
+                if float(scs[k]) < 0.65:
+                    break
+                t0 = float(tg[k])
+                if all(abs(t0 - ut) >= 40.0 for ut in used_t):
+                    used_t.append(t0)
+                    tm, xm, ym, hdg = _mid(unanch_tracks[tid], t0, float(alts[k]))
+                    raw_ev.append((float(scs[k]), tid, t0, float(alts[k]), tm, xm, ym, hdg))
+
+        raw_ev.sort(reverse=True)
+        cls: list[dict] = []
+        for ev in raw_ev:
+            sc, tid, t0, alt, tm, xm, ym, hdg = ev
+            placed = False
+            for cl in cls:
+                dh = abs((hdg - cl["hdg"] + 180.0) % 360.0 - 180.0)
+                if abs(tm - cl["tm"]) < 28.0 and math.hypot(xm - cl["xm"], ym - cl["ym"]) < 35.0 and dh < 10.0:
+                    cl["members"].append(ev)
+                    placed = True
+                    break
+            if not placed:
+                cls.append({"tm": tm, "xm": xm, "ym": ym, "hdg": hdg, "t0": t0, "alt": alt, "members": [ev]})
+
+        nt, nc = len(tids), len(cls)
+        wm = np.zeros((nt, nc), dtype=np.float64)
+        fmeta: dict[tuple[int, int], tuple[float, float, float]] = {}
+        for i, tid in enumerate(tids):
+            pts = unanch_tracks[tid]
+            dur_mid = pts[len(pts) // 2][0]
+            _, _, _, thdg = _mid(pts, 0.0, 36000.0)
+            for j, cl in enumerate(cls):
+                dh = abs((thdg - cl["hdg"] + 180.0) % 360.0 - 180.0)
+                if dh > 25.0:
+                    continue
+                t0_est = max(0.0, cl["tm"] - dur_mid)
+                _, xm2, ym2, _ = _mid(pts, t0_est, cl["alt"])
+                if math.hypot(xm2 - cl["xm"], ym2 - cl["ym"]) > 130.0:
+                    continue
+                comb, t0_f, alt_f = _fine(pts, t0_est, cl["alt"])
+                if comb > 0.0:
+                    wm[i, j] = comb
+                    fmeta[(i, j)] = (comb, t0_f, alt_f)
+
+        aug = np.hstack([wm, np.full((nt, nt), floor, dtype=np.float64)])
+        r_ind, c_ind = linear_sum_assignment(-aug)
+        assigned: dict[str, tuple[float, float, float]] = {}
+        max_w: dict[str, float] = {tids[i]: float(wm[i].max()) if nc > 0 else 0.0 for i in range(nt)}
+        for i, j in zip(r_ind, c_ind):
+            if j < nc and (i, j) in fmeta and wm[i, j] > floor:
+                assigned[tids[i]] = fmeta[(i, j)]
+        return assigned, max_w
+
+    tids = sorted(unanch_tracks.keys())
+    pass1_assigned, _ = run_hungarian_pass(f_final, phi_final, cx_final, cy_final, v_img_mps, hp_resid, floor=0.65)
+
+    # Pass-3 EM Self-Calibration: refine wind across ALL 34 anchored + high-conf Mode-A contrails,
+    # then refine 5D camera-and-clock on the 13 confirmed anchored POS tracks (true zenith_deg — zero scale drift!)
+    em_wind_tracks = [
+        project_anchored(anch_tracks[fid], best_mode, f_final, phi_final, dt_final, cx_final, cy_final)
+        for fid in anch_forming
+    ]
+    for tid, (comb, t0_u, alt_u) in sorted(pass1_assigned.items()):
+        if comb >= 1.0:
+            pts = unanch_tracks[tid]
+            ts_u = np.array([p[0] + t0_u for p in pts], dtype=np.float64)
+            ze_u = np.arctan(np.array([p[2] for p in pts], dtype=np.float64) / (alt_u * 0.3048))
             r_u = proj_radius(best_mode, f_final, ze_u)
-            ang_u = np.deg2rad([p[1] for p in pts_top]) + math.radians(phi_final)
-            mask_wake(hp_resid, ts_u, cx_final + r_u * np.sin(ang_u), cy_final - r_u * np.cos(ang_u), a_top)
+            ang_u = np.deg2rad([p[1] for p in pts]) + math.radians(phi_final)
+            em_wind_tracks.append((ts_u, cx_final + r_u * np.sin(ang_u), cy_final - r_u * np.cos(ang_u), alt_u))
 
-    unanch_thr = choose_bimodal_threshold([v[0] for v in unanch_best.values()], floor=0.3)
+    v_img_mps, wind_spd, wind_from_az = estimate_jet_stream_wind(luma, red, blue, em_wind_tracks, f_final, phi_final)
+
+    def eval_em(p: np.ndarray) -> float:
+        return -sum(
+            track_flank_ridge(
+                hp_full, anch_tracks[fid], best_mode,
+                float(p[0]), float(p[1]), float(p[2]), float(p[3]), float(p[4]),
+                max_age=28.0, v_img_mps=v_img_mps,
+            )
+            for fid in anch_forming
+        )
+
+    p_init3 = np.array([f_final, phi_final, dt_final, cx_final, cy_final], dtype=np.float64)
+    steps3 = np.array([2.5, 0.8, 2.0, 4.0, 4.0], dtype=np.float64)
+    simp3 = np.vstack([p_init3] + [p_init3 + np.eye(5)[i] * steps3[i] for i in range(5)])
+    opt3 = minimize(
+        eval_em,
+        p_init3,
+        method="Nelder-Mead",
+        options={"initial_simplex": simp3, "xatol": 0.02, "fatol": 1e-2, "maxiter": 300},
+    )
+    f_final = float(opt3.x[0])
+    phi_final = float(opt3.x[1]) % 360.0
+    dt_final = float(opt3.x[2])
+    cx_final = float(opt3.x[3])
+    cy_final = float(opt3.x[4])
+
+    # Re-mask anchored wakes with EM-refined geometry and run final Hungarian pass!
+    hp_resid2 = hp_full.copy()
+    for fid in anch_forming:
+        ts, xs, ys, alt_ft = project_anchored(anch_tracks[fid], best_mode, f_final, phi_final, dt_final, cx_final, cy_final)
+        mask_wake(hp_resid2, ts, xs, ys, alt_ft)
+    final_assigned, _ = run_hungarian_pass(f_final, phi_final, cx_final, cy_final, v_img_mps, hp_resid2, floor=0.65)
+
     unanch_entry: dict[str, float | None] = {}
     unanch_alt: dict[str, float | None] = {}
-    for tid in sorted(unanch_tracks):
-        sc_u, t_u, a_u = unanch_best[tid]
-        if sc_u >= unanch_thr:
-            unanch_entry[tid] = round(t_u, 1)
-            unanch_alt[tid] = round(a_u, 1)
+    matched_for_wind = [
+        project_anchored(anch_tracks[fid], best_mode, f_final, phi_final, dt_final, cx_final, cy_final)
+        for fid in anch_forming
+    ]
+    for tid in tids:
+        if tid in final_assigned:
+            _, t0_f, alt_f = final_assigned[tid]
+            unanch_entry[tid] = round(t0_f, 1)
+            unanch_alt[tid] = round(alt_f, 1)
+            pts = unanch_tracks[tid]
+            ts_u = np.array([p[0] + t0_f for p in pts], dtype=np.float64)
+            ze_u = np.arctan(np.array([p[2] for p in pts], dtype=np.float64) / (alt_f * 0.3048))
+            r_u = proj_radius(best_mode, f_final, ze_u)
+            ang_u = np.deg2rad([p[1] for p in pts]) + math.radians(phi_final)
+            matched_for_wind.append((ts_u, cx_final + r_u * np.sin(ang_u), cy_final - r_u * np.cos(ang_u), alt_f))
         else:
             unanch_entry[tid] = None
             unanch_alt[tid] = None
+
+    # Final jet-stream wind estimation across ALL confirmed anchored + Mode-A contrails!
+    _, wind_spd, wind_from_az = estimate_jet_stream_wind(luma, red, blue, matched_for_wind, f_final, phi_final)
 
     result = {
         "camera_projection_model": best_mode,
@@ -701,10 +845,11 @@ def main() -> None:
         "jet_stream_wind_from_radar_azimuth_deg": wind_from_az,
     }
     OUT_PATH.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+    n_pos_u = sum(v is not None for v in unanch_entry.values())
     print(
         f"Wrote {OUT_PATH}: mode={best_mode}, f={f_final:.2f}, phi={phi_final:.2f}, "
-        f"pp=({cx_final:.1f},{cy_final:.1f}), dt={dt_final:.1f}, pos={len(anch_forming)}, "
-        f"dry_hi={len(anch_non_forming_hi)}, wind={wind_spd}m/s from {wind_from_az}deg"
+        f"pp=({cx_final:.1f},{cy_final:.1f}), dt={dt_final:.1f}, anch_pos={len(anch_forming)}, "
+        f"modeA_pos={n_pos_u}/{len(unanch_entry)}, wind={wind_spd}m/s from {wind_from_az}deg"
     )
 
 
