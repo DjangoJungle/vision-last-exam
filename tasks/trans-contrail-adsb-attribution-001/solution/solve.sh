@@ -231,6 +231,18 @@ def build_ridge_volumes(luma: np.ndarray, red: np.ndarray, blue: np.ndarray) -> 
     return hp4, hp_full
 
 
+def sample_bilinear(vol: np.ndarray, fi: np.ndarray, x: np.ndarray, y: np.ndarray) -> np.ndarray:
+    ix = np.floor(x).astype(np.int32)
+    iy = np.floor(y).astype(np.int32)
+    fx = (x - ix).astype(np.float32)
+    fy = (y - iy).astype(np.float32)
+    v00 = vol[fi, iy, ix]
+    v10 = vol[fi, iy, ix + 1]
+    v01 = vol[fi, iy + 1, ix]
+    v11 = vol[fi, iy + 1, ix + 1]
+    return (v00 * (1.0 - fx) + v10 * fx) * (1.0 - fy) + (v01 * (1.0 - fx) + v11 * fx) * fy
+
+
 def track_flank_ridge(
     hp_full: np.ndarray,
     pts: list[tuple[float, float, float, float, float]],
@@ -271,29 +283,25 @@ def track_flank_ridge(
 
     ok = (
         (fi >= 1) & (fi < num_frames) & (age >= 0.5) & (age <= max_age)
-        & (xs >= 18.0) & (xs < width - 18.0) & (ys >= 18.0) & (ys < height - 18.0)
+        & (xs >= 18.0) & (xs < width - 19.0) & (ys >= 18.0) & (ys < height - 19.0)
     )
     if not ok.any():
         return 0.0
     fv = fi[ok]
-    x0 = np.round(xs[ok]).astype(np.int32)
-    y0 = np.round(ys[ok]).astype(np.int32)
-    xl = np.round(xs[ok] - flank_px * nx[ok]).astype(np.int32)
-    yl = np.round(ys[ok] - flank_px * ny[ok]).astype(np.int32)
-    xr = np.round(xs[ok] + flank_px * nx[ok]).astype(np.int32)
-    yr = np.round(ys[ok] + flank_px * ny[ok]).astype(np.int32)
-    center = hp_full[fv, y0, x0]
-    flank = 0.5 * (hp_full[fv, yl, xl] + hp_full[fv, yr, xr])
-    return float(np.clip(center - flank, 0.0, None).sum())
+    xo, yo = xs[ok], ys[ok]
+    center = sample_bilinear(hp_full, fv, xo, yo)
+    flank_l = sample_bilinear(hp_full, fv, xo - flank_px * nx[ok], yo - flank_px * ny[ok])
+    flank_r = sample_bilinear(hp_full, fv, xo + flank_px * nx[ok], yo + flank_px * ny[ok])
+    return float(np.clip(center - 0.5 * (flank_l + flank_r), 0.0, None).sum())
 
 
-def choose_bimodal_threshold(scores: list[float], floor: float = 0.25) -> float:
+def choose_bimodal_threshold(scores: list[float], floor: float = 0.4, ceil: float = 2.6) -> float:
     vals = sorted(max(s, 0.05) for s in scores)
     best_ratio = -1.0
-    best_thr = 1.0
+    best_thr = 1.6
     for i in range(len(vals) - 1):
         lo, hi = vals[i], vals[i + 1]
-        if lo < floor:
+        if lo < floor or lo > ceil:
             continue
         ratio = hi / lo
         if ratio > best_ratio:
@@ -598,7 +606,7 @@ def main() -> None:
         anch_peaks[fid] = pk
 
     hi_scores = [sc for fid, sc in anch_scores.items() if anch_med_alt[fid] >= 25000.0]
-    thr = choose_bimodal_threshold(hi_scores, floor=0.25)
+    thr = choose_bimodal_threshold(hi_scores, floor=0.4, ceil=2.6)
     anch_forming = sorted(fid for fid, sc in anch_scores.items() if anch_med_alt[fid] >= 25000.0 and sc >= thr)
     anch_non_forming_hi = sorted(fid for fid, sc in anch_scores.items() if anch_med_alt[fid] >= 30000.0 and sc < thr)
     mean_alt = float(np.mean([anch_med_alt[fid] for fid in anch_forming]))
@@ -628,13 +636,13 @@ def main() -> None:
 
     def run_hungarian_pass(f_cur: float, phi_cur: float, cx_cur: float, cy_cur: float, v_cur: tuple[float, float], vol: np.ndarray, floor: float) -> dict[str, tuple[float, float, float]]:
         def _curve(pts: list[tuple[float, float, float, float]]) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-            sub = pts[::2]
+            sub = pts[::4]
             ts = np.array([p[0] for p in sub], dtype=np.float64)
             az = np.deg2rad([p[1] for p in sub])
             hm = np.array([p[2] for p in sub], dtype=np.float64)
             dur = pts[-1][0]
-            t_grid = np.arange(0.0, max(1.0, 7170.0 - dur + 30.0), 10.0)
-            alt_grid = np.arange(29000.0, 43001.0, 1000.0)
+            t_grid = np.arange(0.0, max(1.0, 7170.0 - dur + 30.0), 15.0)
+            alt_grid = np.arange(29000.0, 43001.0, 1500.0)
             best_sc = np.zeros(len(t_grid), dtype=np.float64)
             best_alt = np.full(len(t_grid), 36000.0, dtype=np.float64)
             vx, vy = v_cur
@@ -658,7 +666,7 @@ def main() -> None:
                         (fi >= 1) & (fi < num_frames) & (age >= 0.5) & (age <= 28.0)
                         & (xs >= 18.0) & (xs < width - 18.0) & (ys >= 18.0) & (ys < height - 18.0)
                     )
-                    if int(ok.sum()) < 20:
+                    if int(ok.sum()) < 10:
                         continue
                     fv = fi[ok]
                     x0, y0 = np.round(xs[ok]).astype(np.int32), np.round(ys[ok]).astype(np.int32)
@@ -827,6 +835,18 @@ def main() -> None:
     cy_final = float(opt3.x[3])
     dta_final = float(opt3.x[4])
     dtb_final = float(opt3.x[5])
+
+    # Re-score anchored flights with EM-refined geometry & wind!
+    for fid in sorted(anch_tracks):
+        ts, xs, ys, alt_ft = project_anchored(anch_tracks[fid], best_mode, f_final, phi_final, dt_for(fid), cx_final, cy_final)
+        sc, pk = score_wind_advected_track(luma, red, blue, ts, xs, ys, alt_ft, f_final, v_img_mps=v_img_mps)
+        anch_scores[fid] = sc
+        anch_peaks[fid] = pk
+    hi_scores = [sc for fid, sc in anch_scores.items() if anch_med_alt[fid] >= 25000.0]
+    thr = choose_bimodal_threshold(hi_scores, floor=0.4, ceil=2.6)
+    anch_forming = sorted(fid for fid, sc in anch_scores.items() if anch_med_alt[fid] >= 25000.0 and sc >= thr)
+    anch_non_forming_hi = sorted(fid for fid, sc in anch_scores.items() if anch_med_alt[fid] >= 30000.0 and sc < thr)
+    mean_alt = float(np.mean([anch_med_alt[fid] for fid in anch_forming]))
 
     hp_resid2 = hp_full.copy()
     for fid in anch_forming:
