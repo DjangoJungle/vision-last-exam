@@ -1,0 +1,41 @@
+schema_version = "1.4"
+
+artifacts = [
+    { source = "/workspace/answer.json", destination = "answer.json" },
+]
+
+[task]
+name = "vle/ind-wafer-sem-metrology-001"
+version = "0.2.0"
+description = "Batch semiconductor wafer SEM multi-morphology and 3D topographic relief inspection across 60 micrographs + 2 same-instrument references: exact 6-way partition including brightness- and area-matched convex particle vs concave pit separation, through-crack axial orientation metrology, artifact-immune micro-defect triage, and critical-defect pixel metrology"
+keywords = ["vle", "superhuman-vision", "industrial-engineering", "semiconductor", "wafer-inspection", "sem-microscopy", "everhart-thomley-relief", "metrology", "hyper-capacity", "crack-detection"]
+
+[metadata]
+benchmark = "Vision's Last Exam (VLE)"
+domain = "D04 Industrial Engineering"
+capability = "II. Hyper-Capacity"
+modality = "multi_image"
+source_platform = "zenodo"
+source_id = "16895427"
+source_license = "CC-BY-4.0"
+face_policy = "strict_zero_face"
+audio_removed = true
+image_count = 62
+image_resolution = "456x456"
+reward_rule = "binary pass/fail {0, 1}: 1 iff all six disjoint lot categories (clean_die_ids, linear_crack_die_ids, micro_defect_die_ids, moderate_particle_die_ids, moderate_pit_die_ids, critical_reject_ids) partition all 60 dies with exact F1 == 1.0 on every category, all 8 linear_crack_orientations_deg are within <= 2.0 deg mod 180, total_defective_dies and largest_defect_die_id match exactly, largest_defect_area_px and critical_group_mean_area_px are within <= 5.0% relative error, and largest_defect_centroid_xy is within <= 4.5 px Euclidean error (continuous diagnostics logged in report.json)"
+
+[agent]
+timeout_sec = 7200
+
+[environment]
+build_timeout_sec = 600
+cpus = 4
+memory_mb = 8192
+storage_mb = 10240
+workdir = "/workspace"
+network_mode = "public"
+
+[verifier]
+timeout_sec = 120
+environment_mode = "shared"
+user = "root"
