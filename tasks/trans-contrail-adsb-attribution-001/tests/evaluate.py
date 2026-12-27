@@ -58,6 +58,8 @@ def evaluate(pred: dict, gt: dict) -> tuple[bool, dict]:
         "anchored_contrail_forming_mean_altitude_ft",
         "unanchored_entry_time_sec",
         "strongest_unanchored_track",
+        "jet_stream_wind_speed_mps",
+        "jet_stream_wind_from_radar_azimuth_deg",
     ]
     missing = [k for k in required if k not in pred]
     if missing:
@@ -189,7 +191,7 @@ def evaluate(pred: dict, gt: dict) -> tuple[bool, dict]:
         if alt_err > 200.0:
             errors.append(f"anchored_contrail_forming_mean_altitude_ft error={alt_err:.1f} ft > 200.0 ft")
 
-    # 9. Unanchored global temporal matching (ALL 5/5 within <= 30.0 s hard gate)
+    # 9. Unanchored global temporal matching + dry decoy rejection (exact null on decoys, <= 30 s on forming tracks)
     unanch_map = pred["unanchored_entry_time_sec"]
     gt_unanch = gt["unanchored_entry_time_sec"]
     if not isinstance(unanch_map, dict):
@@ -197,23 +199,37 @@ def evaluate(pred: dict, gt: dict) -> tuple[bool, dict]:
     else:
         if set(unanch_map.keys()) != valid_unanch_ids:
             errors.append(f"unanchored_entry_time_sec keys must match {sorted(valid_unanch_ids)}")
-        per_track_err: dict[str, float | None] = {}
+        per_track_err: dict[str, float | str | None] = {}
         failed_tracks: list[str] = []
+        decoy_correct = 0
+        decoy_total = 0
+        pos_errs: list[float] = []
         for tid in sorted(valid_unanch_ids):
             val = unanch_map.get(tid)
-            if not is_finite_num(val) or not (-30.0 <= float(val) <= 7200.0):
-                per_track_err[tid] = None
-                failed_tracks.append(f"{tid}=invalid({val!r})")
-                continue
-            err_s = abs(float(val) - float(gt_unanch[tid]))
-            per_track_err[tid] = round(err_s, 2)
-            if err_s > 30.0:
-                failed_tracks.append(f"{tid}(err={err_s:.1f}s > 30.0s)")
-        checks["unanchored_entry_err_sec"] = per_track_err
-        valid_errs = [e for e in per_track_err.values() if e is not None]
-        checks["unanchored_entry_max_err_sec"] = max(valid_errs) if valid_errs else None
+            gt_v = gt_unanch[tid]
+            if gt_v is None:
+                decoy_total += 1
+                if val is None:
+                    decoy_correct += 1
+                    per_track_err[tid] = "decoy_ok"
+                else:
+                    per_track_err[tid] = f"false_pos({val!r})"
+                    failed_tracks.append(f"{tid}(decoy must be null, got {val!r})")
+            else:
+                if val is None or not is_finite_num(val) or not (-30.0 <= float(val) <= 7200.0):
+                    per_track_err[tid] = None
+                    failed_tracks.append(f"{tid}(expected ~{gt_v}, got {val!r})")
+                    continue
+                err_s = abs(float(val) - float(gt_v))
+                per_track_err[tid] = round(err_s, 2)
+                pos_errs.append(err_s)
+                if err_s > 30.0:
+                    failed_tracks.append(f"{tid}(err={err_s:.1f}s > 30.0s)")
+        checks["unanchored_entry_status"] = per_track_err
+        checks["unanchored_decoy_exact"] = decoy_correct == decoy_total
+        checks["unanchored_pos_max_err_sec"] = round(max(pos_errs), 2) if pos_errs else None
         if failed_tracks:
-            errors.append(f"Unanchored entry time gate failed: {failed_tracks}")
+            errors.append(f"Unanchored matching/decoy gate failed: {failed_tracks}")
 
     # 10. Strongest unanchored contrail track (exact)
     strongest = pred["strongest_unanchored_track"]
@@ -223,6 +239,28 @@ def evaluate(pred: dict, gt: dict) -> tuple[bool, dict]:
         errors.append(f"strongest_unanchored_track invalid: {strongest!r}")
     elif not strongest_ok:
         errors.append(f"strongest_unanchored_track mismatch: got {strongest!r}")
+
+    # 11. Upper-level jet-stream wind speed (<= 8.0 m/s)
+    wspd = pred["jet_stream_wind_speed_mps"]
+    if not is_finite_num(wspd) or float(wspd) <= 0.0:
+        errors.append(f"jet_stream_wind_speed_mps invalid: {wspd!r}")
+        checks["wind_speed_err_mps"] = None
+    else:
+        wspd_err = abs(float(wspd) - float(gt["jet_stream_wind_speed_mps"]))
+        checks["wind_speed_err_mps"] = round(wspd_err, 2)
+        if wspd_err > 8.0:
+            errors.append(f"jet_stream_wind_speed_mps error={wspd_err:.2f} m/s > 8.0 m/s")
+
+    # 12. Upper-level jet-stream wind-from radar azimuth (<= 15.0 deg)
+    wdir = pred["jet_stream_wind_from_radar_azimuth_deg"]
+    if not is_finite_num(wdir):
+        errors.append(f"jet_stream_wind_from_radar_azimuth_deg invalid: {wdir!r}")
+        checks["wind_dir_err_deg"] = None
+    else:
+        wdir_err = circular_deg_diff(float(wdir), float(gt["jet_stream_wind_from_radar_azimuth_deg"]))
+        checks["wind_dir_err_deg"] = round(wdir_err, 2)
+        if wdir_err > 15.0:
+            errors.append(f"jet_stream_wind_from_radar_azimuth_deg error={wdir_err:.2f} deg > 15.0 deg")
 
     return len(errors) == 0, {"checks": checks, "errors": errors}
 
