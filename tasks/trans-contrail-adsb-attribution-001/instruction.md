@@ -4,8 +4,8 @@
 
 Commercial aircraft transiting cold, ice-supersaturated upper-tropospheric air generate visible linear condensation trails (contrails) that subsequently advect horizontally with the ambient upper-level wind field, whereas aircraft cruising through drier air masses leave no trail. You are given a 2-hour whole-sky time-lapse recording from an **uncalibrated** fixed zenith-pointing ground camera together with two anonymized ADS-B radar trajectory files containing spherical viewing angles (`radar_azimuth_deg`, `zenith_deg`) and **no pixel coordinates**:
 
-1. **Anchored radar tracks** (`adsb_tracks.csv`): **78** flights recorded on an unsynchronized radar receiver clock with an unknown constant offset relative to the video timeline.
-2. **Unanchored radar tracks** (`unanchored_tracks.csv`): **9** anonymous high-altitude flights (`ANON-01` through `ANON-09`) whose absolute timestamps were lost during logging — only elapsed seconds since each aircraft entered the radar sector (`rel_time_sec`, starting at `0.0`) are available. **Some** of these unanchored flights formed visible contrails during the 2-hour recording, while **others were dry non-forming flights** that produced no contrail in the video.
+1. **Anchored radar tracks** (`adsb_tracks.csv`): **61** flights recorded on an unsynchronized radar receiver clock with an unknown constant offset relative to the video timeline.
+2. **Unanchored radar tracks** (`unanchored_tracks.csv`): **10** anonymous high-altitude flights (`ANON-01` through `ANON-10`) whose absolute timestamps were lost during logging — only elapsed seconds since each aircraft entered the radar sector (`rel_time_sec`, starting at `0.0`) are available. **Some** of these unanchored flights formed visible contrails during the 2-hour recording, while **others were dry non-forming flights** that produced no contrail in the video.
 
 ## Input Files
 
@@ -17,13 +17,13 @@ Commercial aircraft transiting cold, ice-supersaturated upper-tropospheric air g
      where $\theta_{\text{zenith}}$ is zenith angle in radians, $\phi_{\text{radar}}$ is radar azimuth in radians, $\phi_0 \in [0^\circ, 360^\circ)$ is the unknown camera mounting azimuth offset (`camera_azimuth_offset_deg`), and the radial lens projection $r(\theta)$ belongs to one of the four standard zenith-pointing lens conventions (`"rectilinear"`, `"equidistant"`, `"equisolid"`, or `"stereographic"`) with unknown effective focal length $f > 0$ in pixels.
 
 2. `/workspace/assets/adsb_tracks.csv`
-   - Unsynchronized ADS-B radar observations for **78** anonymized commercial flights (`FL-01` through `FL-78`).
+   - Unsynchronized ADS-B radar observations for **61** anonymized commercial flights (`FL-01` through `FL-61`).
    - Columns: `flight_id`, `radar_time_sec`, `radar_azimuth_deg` (`[0, 360)`), `zenith_deg`, `altitude_ft`, `ground_speed_kt`.
    - The radar receiver clock has an unknown constant offset `clock_offset_sec` relative to the video clock:
      $$t_{\text{video\_sec}} = \text{radar\_time\_sec} + \text{clock\_offset\_sec}$$
 
 3. `/workspace/assets/unanchored_tracks.csv`
-   - Timestamp-stripped ADS-B trajectories for **9** high-altitude flights (`ANON-01` through `ANON-09`).
+   - Timestamp-stripped ADS-B trajectories for **10** high-altitude flights (`ANON-01` through `ANON-10`).
    - Columns: `track_id`, `rel_time_sec` (starting at `0.0`), `radar_azimuth_deg`, `zenith_deg`, `altitude_ft`, `ground_speed_kt`.
    - If a track visibly formed a contrail during the recording, it satisfies $t_{\text{video\_sec}} = \text{entry\_time\_sec} + \text{rel\_time\_sec}$ for a unique true entry timestamp $\text{entry\_time\_sec} \in [0.0, 7170.0]$ seconds; if a track is a **dry non-forming decoy** (no matching freshly formed contrail exists anywhere in the video), its entry timestamp cannot be recovered from contrail imagery and must be reported as `null`.
 
@@ -41,7 +41,7 @@ Compute and report:
 6. `anchored_non_forming_high_altitude_flights`: sorted list of all `flight_id` values in `adsb_tracks.csv` whose median `altitude_ft` (across their rows in `adsb_tracks.csv`) is `>= 30000` ft, yet visibly produce **no** contrail.
 7. `anchored_contrail_peak_frames`: JSON object mapping each `flight_id` in `anchored_contrail_forming_flights` to the integer video frame index (`0..239`) where that flight's own freshly formed contrail wake immediately behind the aircraft reaches peak visibility during transit.
 8. `anchored_contrail_forming_mean_altitude_ft`: arithmetic mean of per-flight median `altitude_ft` (in feet, rounded to 1 decimal place) across all flights in `anchored_contrail_forming_flights`.
-9. `unanchored_entry_time_sec`: JSON object mapping every `track_id` (`"ANON-01"` through `"ANON-09"`) to either:
+9. `unanchored_entry_time_sec`: JSON object mapping every `track_id` (`"ANON-01"` through `"ANON-10"`) to either:
    - its recovered absolute video entry timestamp (`entry_time_sec` in seconds, corresponding to `rel_time_sec = 0.0`) if that track visibly formed a contrail during the recording, OR
    - `null` if that track is a non-forming dry decoy with no visible contrail in the video.
 10. `strongest_unanchored_track`: the single contrail-forming `track_id` in `unanchored_tracks.csv` whose freshly formed contrail wake exhibits the highest visual ridge contrast against clear blue sky.
