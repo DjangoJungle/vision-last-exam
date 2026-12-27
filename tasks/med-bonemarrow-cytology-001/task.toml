@@ -1,0 +1,41 @@
+schema_version = "1.4"
+
+artifacts = [
+    { source = "/workspace/answer.json", destination = "answer.json" },
+]
+
+[task]
+name = "vle/med-bonemarrow-cytology-001"
+version = "0.1.0"
+description = "Blind clinical 8-class human bone-marrow cytomorphology microscopy diagnosis across 18 May-Grünwald-Giemsa smears + 8 same-laboratory stain-calibrated lineage references (myeloblast, promyelocyte, myelocyte, metamyelocyte, monocyte, plasma cell, erythroblast, eosinophil) with immature myeloid leukemia alert triage"
+keywords = ["vle", "superhuman-vision", "clinical-medicine", "hematology", "bone-marrow-cytology", "microscopy", "cytomorphology", "leukemia-triage", "micro-perception"]
+
+[metadata]
+benchmark = "Vision's Last Exam (VLE)"
+domain = "D02 Clinical Medicine"
+capability = "I. Micro-Perception"
+modality = "multi_image"
+source_platform = "tcia"
+source_id = "10.7937/TCIA.AXH3-T579"
+source_license = "CC-BY-4.0"
+face_policy = "strict_zero_face"
+audio_removed = true
+image_count = 26
+image_resolution = "250x250"
+reward_rule = "binary pass/fail {0, 1}: 1 iff cell_class_by_smear classifies all 18/18 blind smears across the 8 clinical bone-marrow cytomorphology lineages exactly (random-guess chance (1/8)^18 = 5.5e-17) and immature_myeloid_alert_ids matches the exact sorted list of all myeloblast and promyelocyte smears (continuous per-class accuracy diagnostics logged in report.json)"
+
+[agent]
+timeout_sec = 7200
+
+[environment]
+build_timeout_sec = 600
+cpus = 4
+memory_mb = 8192
+storage_mb = 10240
+workdir = "/workspace"
+network_mode = "public"
+
+[verifier]
+timeout_sec = 120
+environment_mode = "shared"
+user = "root"

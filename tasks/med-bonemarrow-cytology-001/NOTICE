@@ -1,0 +1,22 @@
+Third-Party Dataset Attribution & License Notice
+================================================
+
+Task ID: med-bonemarrow-cytology-001
+
+Source Dataset:
+  Bone Marrow Cytomorphology Dataset (Munich University Hospital)
+  Citation: Matek, C., Krappe, S., Münzenmayer, C., Haferlach, T., & Marr, C. (2021).
+  "Highly accurate differentiation of bone marrow cell morphologies using deep neural
+  networks on a large image data set." Blood, 138(20), 1917-1927.
+  DOI: https://doi.org/10.7937/TCIA.AXH3-T579 (The Cancer Imaging Archive; HF mirror ekim15/bone_marrow_cell_dataset)
+  License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+  License URL: https://creativecommons.org/licenses/by/4.0/
+
+Modifications:
+  26 expert-annotated 250x250 clinical May-Grünwald-Giemsa bone-marrow smear images
+  (8 stain-calibrated lineage reference plates + 18 blind evaluation smears across 8
+  hematological cell lineages) were stripped of file metadata and deterministically
+  anonymized for offline benchmark evaluation.
+
+All task scaffolding, verifier code, and documentation in this directory are licensed
+under the MIT License (see repository root LICENSE).
