@@ -1,0 +1,42 @@
+schema_version = "1.4"
+
+artifacts = [
+    { source = "/workspace/answer.json", destination = "answer.json" },
+]
+
+[task]
+name = "vle/trans-contrail-adsb-attribution-001"
+version = "0.2.0"
+description = "Blind 4D zenith-camera self-calibration (projection family, focal length, azimuth yaw, clock offset), exact anchored contrail attribution, and global temporal matching of timestamp-stripped ADS-B tracks across a 2-hour whole-sky time-lapse video"
+keywords = ["vle", "superhuman-vision", "transportation-aerospace", "aviation-meteorology", "contrail-attribution", "ads-b", "4d-camera-self-calibration", "clock-synchronization", "spatiotemporal-video", "hyper-capacity"]
+
+[metadata]
+benchmark = "Vision's Last Exam (VLE)"
+domain = "D06 Transportation & Aerospace"
+capability = "II. Hyper-Capacity"
+modality = "silent_video"
+source_platform = "zenodo"
+source_id = "16612390"
+source_license = "CC-BY-4.0"
+face_policy = "strict_zero_face"
+audio_removed = true
+video_resolution = "1024x1024"
+video_fps = 10
+video_duration_sec = 24.0
+reward_rule = "binary pass/fail {0, 1}: 1 iff camera_projection_model matches exactly, camera_focal_length_px error <= 3.5 px, circular camera_azimuth_offset_deg error <= 1.5 deg, clock_offset_sec error <= 12.0 s, anchored_contrail_forming_flights F1 == 1.0 (7/7 exact), anchored_non_forming_high_altitude_flights F1 == 1.0 (12/12 exact), sets are disjoint with valid IDs, anchored_contrail_forming_mean_altitude_ft error <= 200.0 ft, every anchored peak frame lies in transit window with median abs error <= 3.0 frames, ALL 5/5 unanchored_entry_time_sec values are within <= 30.0 s of ground truth, and strongest_unanchored_track matches exactly (continuous diagnostics logged in report.json)"
+
+[agent]
+timeout_sec = 7200
+
+[environment]
+build_timeout_sec = 600
+cpus = 4
+memory_mb = 8192
+storage_mb = 10240
+workdir = "/workspace"
+network_mode = "public"
+
+[verifier]
+timeout_sec = 180
+environment_mode = "shared"
+user = "root"
