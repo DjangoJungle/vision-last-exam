@@ -6,8 +6,8 @@ artifacts = [
 
 [task]
 name = "vle/ind-wafer-sem-metrology-001"
-version = "0.2.0"
-description = "Batch semiconductor wafer SEM multi-morphology and 3D topographic relief inspection across 60 micrographs + 2 same-instrument references: exact 6-way partition including brightness- and area-matched convex particle vs concave pit separation, through-crack axial orientation metrology, artifact-immune micro-defect triage, and critical-defect pixel metrology"
+version = "0.6.0"
+description = "Batch semiconductor wafer SEM multi-morphology and 3D Everhart-Thomley topographic relief inspection across 108 blind micrographs + 4 same-instrument references: exact 8-way lot partition (clean, through-cracks, surface scratches incl. skip-scratches, charred thermal burns, charging-artifact-confounded micro-defects, brightness- and area-matched convex particles vs concave pits, and critical rejects), crack/scratch axial orientation metrology, per-die centroid localization, top-3 critical ranking, and cast-shadow-free 3D body pixel metrology"
 keywords = ["vle", "superhuman-vision", "industrial-engineering", "semiconductor", "wafer-inspection", "sem-microscopy", "everhart-thomley-relief", "metrology", "hyper-capacity", "crack-detection"]
 
 [metadata]
@@ -20,9 +20,9 @@ source_id = "16895427"
 source_license = "CC-BY-4.0"
 face_policy = "strict_zero_face"
 audio_removed = true
-image_count = 62
+image_count = 112
 image_resolution = "456x456"
-reward_rule = "binary pass/fail {0, 1}: 1 iff all six disjoint lot categories (clean_die_ids, linear_crack_die_ids, micro_defect_die_ids, moderate_particle_die_ids, moderate_pit_die_ids, critical_reject_ids) partition all 60 dies with exact F1 == 1.0 on every category, all 8 linear_crack_orientations_deg are within <= 2.0 deg mod 180, total_defective_dies and largest_defect_die_id match exactly, largest_defect_area_px and critical_group_mean_area_px are within <= 5.0% relative error, and largest_defect_centroid_xy is within <= 4.5 px Euclidean error (continuous diagnostics logged in report.json)"
+reward_rule = "binary pass/fail {0, 1}: 1 iff all eight disjoint lot categories partition all 108 dies with exact F1 == 1.0 on every category, all 8 through-crack orientations <= 2.0 deg and all 18 surface-scratch orientations <= 3.0 deg mod 180, all 3 charred-burn and 16 micro-defect centroids <= 5.0 px, all 15 critical-reject centroids <= 8.0 px and 15/15 critical 3D relief labels exact, top3_critical_die_ids_descending exact, total_defective_dies and largest_defect_die_id exact, largest_defect_area_px and critical_group_mean_area_px <= 4.0% relative error, and largest_defect_centroid_xy <= 4.5 px Euclidean error (continuous diagnostics logged in report.json)"
 
 [agent]
 timeout_sec = 7200
