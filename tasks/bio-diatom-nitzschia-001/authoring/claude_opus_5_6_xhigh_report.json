@@ -1,0 +1,72 @@
+{
+  "reward": 0,
+  "exact_match": false,
+  "total_specimens": 24,
+  "correct_specimens": 22,
+  "accuracy": 0.916667,
+  "errors": [],
+  "mismatches": [
+    {
+      "specimen": "specimen_05",
+      "expected": "nitzschia_palea",
+      "predicted": "nitzschia_paleacea"
+    },
+    {
+      "specimen": "specimen_21",
+      "expected": "nitzschia_fonticola",
+      "predicted": "nitzschia_supralitorea"
+    }
+  ],
+  "per_species_accuracy": {
+    "nitzschia_amphibia": {
+      "correct": 2,
+      "total": 2,
+      "accuracy": 1.0
+    },
+    "nitzschia_capitellata": {
+      "correct": 2,
+      "total": 2,
+      "accuracy": 1.0
+    },
+    "nitzschia_dissipata": {
+      "correct": 3,
+      "total": 3,
+      "accuracy": 1.0
+    },
+    "nitzschia_filiformis": {
+      "correct": 1,
+      "total": 1,
+      "accuracy": 1.0
+    },
+    "nitzschia_fonticola": {
+      "correct": 2,
+      "total": 3,
+      "accuracy": 0.6667
+    },
+    "nitzschia_palea": {
+      "correct": 3,
+      "total": 4,
+      "accuracy": 0.75
+    },
+    "nitzschia_paleacea": {
+      "correct": 3,
+      "total": 3,
+      "accuracy": 1.0
+    },
+    "nitzschia_sociabilis": {
+      "correct": 2,
+      "total": 2,
+      "accuracy": 1.0
+    },
+    "nitzschia_soratensis": {
+      "correct": 2,
+      "total": 2,
+      "accuracy": 1.0
+    },
+    "nitzschia_supralitorea": {
+      "correct": 2,
+      "total": 2,
+      "accuracy": 1.0
+    }
+  }
+}

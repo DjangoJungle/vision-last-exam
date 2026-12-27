@@ -1,0 +1,12 @@
+This task includes microscopy images derived from the DIATLAS dataset:
+
+Galinier, C., Villefourceix-Gimenez, P., Bojic, C., Wetzel, C. E., Fix, J., Morin, S., & Laviale, M. (2025).
+DIATLAS - The French freshwater DIatom ATLAS image dataset (Version v1) [Dataset]. Zenodo.
+https://doi.org/10.5281/zenodo.16260887
+
+License: Creative Commons Attribution 4.0 International (CC-BY-4.0)
+https://creativecommons.org/licenses/by/4.0/
+
+Modifications made for this benchmark task:
+- Selected 44 valve-view micrographs across 10 congeneric Nitzschia species from 5 French regional river atlases (RA, IDF, LBG, PACA, LAR).
+- Rescaled each image from its documented native regional atlas calibration (8.06-8.70 um per 100 px) to a uniform 12.0 px/um physical scale, converted to lossless monochrome PNG, stripped metadata, and anonymized blind query filenames.
