@@ -83,3 +83,20 @@ Write valid JSON to `/workspace/answer.json` matching this exact schema (placeho
   "late_jet_stream_wind_from_radar_azimuth_deg": 270.0
 }
 ```
+
+## Evaluation Rules
+
+Passing all criteria yields strictly binary reward `1`; failing any criterion (or producing missing, malformed, or duplicate-key JSON) yields `0`:
+
+- `camera_projection_model`: exact string match (`"rectilinear"`, `"equidistant"`, `"equisolid"`, or `"stereographic"`).
+- `camera_focal_length_px`: within **<= 3.5 pixels** absolute error.
+- `camera_azimuth_offset_deg`: within **<= 1.5 degrees** circular angular error modulo `360°`.
+- `camera_principal_point_xy`: within **<= 5.0 pixels** Euclidean error from the true off-center zenith principal point.
+- `clock_offset_stn_a_sec` and `clock_offset_stn_b_sec`: each within **<= 12.0 seconds** absolute error.
+- `anchored_contrail_forming_flights` and `anchored_non_forming_high_altitude_flights`: disjoint sets of valid flight IDs (`"FL-01"`..`"FL-24"`, no duplicates) with **exact `F1 = 1.0`** on both sets.
+- `anchored_contrail_peak_frames`: exact key match with `anchored_contrail_forming_flights`; every integer frame index must lie within `[transit_start - 1, transit_end + 2]` and the median absolute frame error across all forming flights must be **<= 3.0 frames**.
+- `anchored_contrail_forming_mean_altitude_ft`: within **<= 200.0 ft** absolute error.
+- `unanchored_entry_time_sec`: exact key set `"ANON-01"`..`"ANON-35"`; every dry decoy must be strictly `null`, and every contrail-forming track must be within **<= 20.0 seconds** of ground truth.
+- `unanchored_inferred_altitude_ft`: exact key set `"ANON-01"`..`"ANON-35"`; every dry decoy must be strictly `null`, and every contrail-forming track must be within **<= 2500.0 ft** of ground truth.
+- `late_jet_stream_wind_speed_mps`: within **<= 7.0 m/s** absolute error (measured on `frame_idx >= 175`).
+- `late_jet_stream_wind_from_radar_azimuth_deg`: within **<= 12.0 degrees** circular angular error modulo `360°` (measured on `frame_idx >= 175`).

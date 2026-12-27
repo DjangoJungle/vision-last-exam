@@ -84,7 +84,15 @@ def main() -> None:
     ok, _ = mod.evaluate(p, GT)
     assert not ok, "Unstratified pooled wind (60 m/s) must fail late-hour wind gate"
 
-    print("All 7 unit tests PASSED for v9 trans-contrail-adsb-attribution-001!")
+    # Duplicate or whitespace-colliding JSON keys must be rejected by strict loader
+    for bad_json in ['{"a": 1, "a": 2}', '{"a": 1, " a ": 2}']:
+        try:
+            mod.load_json_strict(bad_json)
+            raise AssertionError(f"Expected ValueError for {bad_json}")
+        except ValueError:
+            pass
+
+    print("All 8 unit tests PASSED for v9 trans-contrail-adsb-attribution-001!")
 
 
 if __name__ == "__main__":

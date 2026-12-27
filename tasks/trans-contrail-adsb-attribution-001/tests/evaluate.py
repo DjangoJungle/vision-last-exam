@@ -312,6 +312,22 @@ def evaluate(pred: dict, gt: dict) -> tuple[bool, dict]:
     return len(errors) == 0, {"checks": checks, "errors": errors}
 
 
+def _strict_object_pairs_hook(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    out: dict[str, object] = {}
+    seen_norm: set[str] = set()
+    for k, v in pairs:
+        norm = k.strip()
+        if k in out or norm in seen_norm:
+            raise ValueError(f"Duplicate or whitespace-colliding JSON key: {k!r}")
+        seen_norm.add(norm)
+        out[k] = v
+    return out
+
+
+def load_json_strict(text: str) -> object:
+    return json.loads(text, object_pairs_hook=_strict_object_pairs_hook)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--gt", type=Path, default=Path("/tests/gt.json"))
@@ -333,7 +349,7 @@ def main() -> int:
         return 0
 
     try:
-        pred = json.loads(args.pred.read_text(encoding="utf-8"))
+        pred = load_json_strict(args.pred.read_text(encoding="utf-8"))
         if not isinstance(pred, dict):
             raise ValueError("Top-level JSON must be an object")
     except Exception as exc:
