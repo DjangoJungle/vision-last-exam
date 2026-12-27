@@ -6,6 +6,10 @@
   "camera_projection_model": "rectilinear",
   "camera_focal_length_px": 136.25,
   "camera_azimuth_offset_deg": 237.4,
+  "camera_principal_point_xy": [
+    416.0,
+    484.0
+  ],
   "clock_offset_sec": -512.0,
   "anchored_contrail_forming_flights": [
     "FL-01",
@@ -60,7 +64,7 @@
     "FL-03": 188,
     "FL-05": 224,
     "FL-06": 227,
-    "FL-07": 25,
+    "FL-07": 22,
     "FL-09": 135,
     "FL-11": 80,
     "FL-16": 105,
@@ -74,7 +78,7 @@
     "FL-32": 161,
     "FL-36": 60,
     "FL-37": 93,
-    "FL-39": 146,
+    "FL-39": 226,
     "FL-40": 89,
     "FL-43": 138,
     "FL-44": 220,
@@ -103,8 +107,8 @@
       229
     ],
     "FL-07": [
-      19,
-      32
+      16,
+      27
     ],
     "FL-09": [
       127,
@@ -159,8 +163,8 @@
       96
     ],
     "FL-39": [
-      136,
-      149
+      220,
+      232
     ],
     "FL-40": [
       81,
@@ -199,20 +203,31 @@
       97
     ]
   },
-  "anchored_contrail_forming_mean_altitude_ft": 37060.5,
+  "anchored_contrail_forming_mean_altitude_ft": 37239.1,
   "unanchored_entry_time_sec": {
     "ANON-01": 5836.0,
-    "ANON-02": 6603.0,
+    "ANON-02": 4088.0,
     "ANON-03": null,
     "ANON-04": 1114.0,
     "ANON-05": null,
     "ANON-06": null,
     "ANON-07": 2765.0,
     "ANON-08": null,
-    "ANON-09": 495.0,
+    "ANON-09": 580.0,
     "ANON-10": 5282.0
   },
-  "strongest_unanchored_track": "ANON-02",
+  "unanchored_inferred_altitude_ft": {
+    "ANON-01": 37000.0,
+    "ANON-02": 39000.0,
+    "ANON-03": null,
+    "ANON-04": 33958.3,
+    "ANON-05": null,
+    "ANON-06": null,
+    "ANON-07": 37000.0,
+    "ANON-08": null,
+    "ANON-09": 32000.0,
+    "ANON-10": 37000.0
+  },
   "jet_stream_wind_speed_mps": 69.8,
   "jet_stream_wind_from_radar_azimuth_deg": 54.2
 }

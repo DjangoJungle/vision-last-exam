@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Deterministic offline verifier for trans-contrail-adsb-attribution-001."""
+"""Deterministic offline verifier for trans-contrail-adsb-attribution-001 (v7)."""
 
 from __future__ import annotations
 
@@ -34,6 +34,10 @@ def is_finite_num(val: object) -> bool:
     return isinstance(val, (int, float)) and not isinstance(val, bool) and math.isfinite(float(val))
 
 
+def is_xy(val: object) -> bool:
+    return isinstance(val, list) and len(val) == 2 and is_finite_num(val[0]) and is_finite_num(val[1])
+
+
 def circular_deg_diff(a: float, b: float) -> float:
     diff = (a - b + 180.0) % 360.0 - 180.0
     return abs(diff)
@@ -51,13 +55,14 @@ def evaluate(pred: dict, gt: dict) -> tuple[bool, dict]:
         "camera_projection_model",
         "camera_focal_length_px",
         "camera_azimuth_offset_deg",
+        "camera_principal_point_xy",
         "clock_offset_sec",
         "anchored_contrail_forming_flights",
         "anchored_non_forming_high_altitude_flights",
         "anchored_contrail_peak_frames",
         "anchored_contrail_forming_mean_altitude_ft",
         "unanchored_entry_time_sec",
-        "strongest_unanchored_track",
+        "unanchored_inferred_altitude_ft",
         "jet_stream_wind_speed_mps",
         "jet_stream_wind_from_radar_azimuth_deg",
     ]
@@ -96,7 +101,19 @@ def evaluate(pred: dict, gt: dict) -> tuple[bool, dict]:
         if phi_err > 1.5:
             errors.append(f"camera_azimuth_offset_deg error={phi_err:.3f} deg > 1.5 deg")
 
-    # 4. Radar-to-video clock offset (<= 12.0 s)
+    # 4. Off-center zenith optical principal point (<= 5.0 px Euclidean)
+    pp_val = pred["camera_principal_point_xy"]
+    if not is_xy(pp_val):
+        errors.append(f"camera_principal_point_xy invalid: {pp_val!r}")
+        checks["principal_point_err_px"] = None
+    else:
+        gt_pp = gt["camera_principal_point_xy"]
+        pp_err = math.hypot(float(pp_val[0]) - float(gt_pp[0]), float(pp_val[1]) - float(gt_pp[1]))
+        checks["principal_point_err_px"] = round(pp_err, 3)
+        if pp_err > 5.0:
+            errors.append(f"camera_principal_point_xy error={pp_err:.3f} px > 5.0 px")
+
+    # 5. Radar-to-video clock offset (<= 12.0 s)
     dt_val = pred["clock_offset_sec"]
     if not is_finite_num(dt_val):
         errors.append(f"clock_offset_sec invalid: {dt_val!r}")
@@ -107,7 +124,7 @@ def evaluate(pred: dict, gt: dict) -> tuple[bool, dict]:
         if dt_err > 12.0:
             errors.append(f"clock_offset_sec error={dt_err:.3f} s > 12.0 s")
 
-    # 5-6. Anchored contrail-forming & non-forming high-altitude sets (EXACT F1 = 1.0 hard gate)
+    # 6-7. Anchored contrail-forming & non-forming high-altitude sets (EXACT F1 = 1.0 hard gate)
     raw_pos = pred["anchored_contrail_forming_flights"]
     raw_neg_hi = pred["anchored_non_forming_high_altitude_flights"]
     if not isinstance(raw_pos, list) or not all(isinstance(x, str) for x in raw_pos):
@@ -147,7 +164,7 @@ def evaluate(pred: dict, gt: dict) -> tuple[bool, dict]:
     if neg_hi_f1 < 1.0:
         errors.append(f"anchored_non_forming_high_altitude_flights F1={neg_hi_f1:.4f} < 1.0 (exact match required)")
 
-    # 7. Anchored per-flight peak frames
+    # 8. Anchored per-flight peak frames
     pk_map = pred["anchored_contrail_peak_frames"]
     if not isinstance(pk_map, dict):
         errors.append("anchored_contrail_peak_frames must be a JSON object")
@@ -180,7 +197,7 @@ def evaluate(pred: dict, gt: dict) -> tuple[bool, dict]:
                 if med_err > 3.0:
                     errors.append(f"Median anchored peak frame error={med_err:.1f} > 3.0 frames")
 
-    # 8. Mean altitude across anchored contrail-forming flights
+    # 9. Mean altitude across anchored contrail-forming flights
     mean_alt = pred["anchored_contrail_forming_mean_altitude_ft"]
     if not is_finite_num(mean_alt):
         errors.append(f"anchored_contrail_forming_mean_altitude_ft invalid: {mean_alt!r}")
@@ -191,7 +208,7 @@ def evaluate(pred: dict, gt: dict) -> tuple[bool, dict]:
         if alt_err > 200.0:
             errors.append(f"anchored_contrail_forming_mean_altitude_ft error={alt_err:.1f} ft > 200.0 ft")
 
-    # 9. Unanchored global temporal matching + dry decoy rejection (exact null on decoys, <= 30 s on forming tracks)
+    # 10. Unanchored Mode-A global temporal matching + dry decoy rejection (exact null on decoys, <= 20 s on forming tracks)
     unanch_map = pred["unanchored_entry_time_sec"]
     gt_unanch = gt["unanchored_entry_time_sec"]
     if not isinstance(unanch_map, dict):
@@ -223,24 +240,50 @@ def evaluate(pred: dict, gt: dict) -> tuple[bool, dict]:
                 err_s = abs(float(val) - float(gt_v))
                 per_track_err[tid] = round(err_s, 2)
                 pos_errs.append(err_s)
-                if err_s > 30.0:
-                    failed_tracks.append(f"{tid}(err={err_s:.1f}s > 30.0s)")
+                if err_s > 20.0:
+                    failed_tracks.append(f"{tid}(err={err_s:.1f}s > 20.0s)")
         checks["unanchored_entry_status"] = per_track_err
         checks["unanchored_decoy_exact"] = decoy_correct == decoy_total
         checks["unanchored_pos_max_err_sec"] = round(max(pos_errs), 2) if pos_errs else None
         if failed_tracks:
-            errors.append(f"Unanchored matching/decoy gate failed: {failed_tracks}")
+            errors.append(f"Unanchored temporal matching/decoy gate failed: {failed_tracks}")
 
-    # 10. Strongest unanchored contrail track (exact)
-    strongest = pred["strongest_unanchored_track"]
-    strongest_ok = isinstance(strongest, str) and strongest == gt["strongest_unanchored_track"]
-    checks["strongest_unanchored_track_exact"] = strongest_ok
-    if not isinstance(strongest, str) or strongest not in valid_unanch_ids:
-        errors.append(f"strongest_unanchored_track invalid: {strongest!r}")
-    elif not strongest_ok:
-        errors.append(f"strongest_unanchored_track mismatch: got {strongest!r}")
+    # 11. Unanchored Mode-A 3D perspective altitude inversion (exact null on decoys, <= 2500 ft on forming tracks)
+    unanch_alt_map = pred["unanchored_inferred_altitude_ft"]
+    gt_unanch_alt = gt["unanchored_inferred_altitude_ft"]
+    if not isinstance(unanch_alt_map, dict):
+        errors.append("unanchored_inferred_altitude_ft must be a JSON object")
+    else:
+        if set(unanch_alt_map.keys()) != valid_unanch_ids:
+            errors.append(f"unanchored_inferred_altitude_ft keys must match {sorted(valid_unanch_ids)}")
+        per_alt_err: dict[str, float | str | None] = {}
+        failed_alts: list[str] = []
+        alt_errs: list[float] = []
+        for tid in sorted(valid_unanch_ids):
+            val = unanch_alt_map.get(tid)
+            gt_v = gt_unanch_alt[tid]
+            if gt_v is None:
+                if val is None:
+                    per_alt_err[tid] = "decoy_ok"
+                else:
+                    per_alt_err[tid] = f"false_pos({val!r})"
+                    failed_alts.append(f"{tid}(decoy altitude must be null, got {val!r})")
+            else:
+                if val is None or not is_finite_num(val) or not (10000.0 <= float(val) <= 60000.0):
+                    per_alt_err[tid] = None
+                    failed_alts.append(f"{tid}(expected ~{gt_v}, got {val!r})")
+                    continue
+                err_ft = abs(float(val) - float(gt_v))
+                per_alt_err[tid] = round(err_ft, 1)
+                alt_errs.append(err_ft)
+                if err_ft > 2500.0:
+                    failed_alts.append(f"{tid}(alt_err={err_ft:.0f}ft > 2500ft)")
+        checks["unanchored_altitude_status"] = per_alt_err
+        checks["unanchored_altitude_max_err_ft"] = round(max(alt_errs), 1) if alt_errs else None
+        if failed_alts:
+            errors.append(f"Unanchored 3D perspective altitude inversion gate failed: {failed_alts}")
 
-    # 11. Upper-level jet-stream wind speed (<= 8.0 m/s)
+    # 12. Upper-level jet-stream wind speed (<= 8.0 m/s)
     wspd = pred["jet_stream_wind_speed_mps"]
     if not is_finite_num(wspd) or float(wspd) <= 0.0:
         errors.append(f"jet_stream_wind_speed_mps invalid: {wspd!r}")
@@ -251,7 +294,7 @@ def evaluate(pred: dict, gt: dict) -> tuple[bool, dict]:
         if wspd_err > 8.0:
             errors.append(f"jet_stream_wind_speed_mps error={wspd_err:.2f} m/s > 8.0 m/s")
 
-    # 12. Upper-level jet-stream wind-from radar azimuth (<= 15.0 deg)
+    # 13. Upper-level jet-stream wind-from radar azimuth (<= 15.0 deg)
     wdir = pred["jet_stream_wind_from_radar_azimuth_deg"]
     if not is_finite_num(wdir):
         errors.append(f"jet_stream_wind_from_radar_azimuth_deg invalid: {wdir!r}")
