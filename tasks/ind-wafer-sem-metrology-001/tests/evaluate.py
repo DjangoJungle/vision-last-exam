@@ -4,21 +4,49 @@
 from __future__ import annotations
 
 import argparse
+from decimal import Decimal, InvalidOperation
 import json
 import math
 from pathlib import Path
 from typing import Any
 
-AREA_REL_TOL = 0.040
-CENTROID_TOL_PX = 4.5
-PER_DIE_CENTROID_TOL_PX = 5.0
-CRITICAL_CENTROID_TOL_PX = 8.0
-CRACK_ANGLE_TOL_DEG = 2.0
-SCRATCH_ANGLE_TOL_DEG = 3.0
+AREA_REL_TOL = Decimal("0.04")
+CENTROID_TOL_PX = Decimal("4.5")
+PER_DIE_CENTROID_TOL_PX = Decimal("5.0")
+CRITICAL_CENTROID_TOL_PX = Decimal("8.0")
+CRACK_ANGLE_TOL_DEG = Decimal("2.0")
+SCRATCH_ANGLE_TOL_DEG = Decimal("3.0")
 
 
-def is_number(val: Any) -> bool:
-    return isinstance(val, (int, float)) and not isinstance(val, bool) and math.isfinite(float(val))
+def to_finite_decimal(val: Any) -> Decimal | None:
+    """Convert a JSON numeric value to an exact finite Decimal, rejecting bools, NaN/Inf, and float-overflowing values."""
+    if isinstance(val, bool):
+        return None
+    if isinstance(val, Decimal):
+        d = val
+    elif isinstance(val, int):
+        try:
+            d = Decimal(val)
+        except (InvalidOperation, ValueError, OverflowError):
+            return None
+    elif isinstance(val, float):
+        if not math.isfinite(val):
+            return None
+        try:
+            d = Decimal(str(val))
+        except (InvalidOperation, ValueError):
+            return None
+    else:
+        return None
+
+    if not d.is_finite():
+        return None
+    try:
+        if not math.isfinite(float(d)):
+            return None
+    except (OverflowError, ValueError):
+        return None
+    return d
 
 
 def f1_score(pred: set[str], gold: set[str]) -> float:
@@ -30,8 +58,9 @@ def f1_score(pred: set[str], gold: set[str]) -> float:
     return 2.0 * tp / (len(pred) + len(gold))
 
 
-def axial_angle_diff_deg(a: float, b: float) -> float:
-    return abs(((a - b + 90.0) % 180.0) - 90.0)
+def axial_angle_diff_deg(a: Decimal, b: Decimal) -> Decimal:
+    diff = abs(a - b)
+    return min(diff, Decimal(180) - diff)
 
 
 def validate_id_list(
@@ -49,11 +78,18 @@ def validate_id_list(
     if unknown:
         errors.append(f"{key} contains invalid die IDs: {sorted(unknown)[:5]}")
         return None
+    if raw != sorted(raw):
+        errors.append(f"{key} must be sorted lexicographically")
+        return None
     return id_set
 
 
 def check_angles(
-    pred: dict[str, Any], key: str, gt_map: dict[str, float], tol: float, errors: list[str]
+    pred: dict[str, Any],
+    key: str,
+    gt_map: dict[str, Any],
+    tol: Decimal,
+    errors: list[str],
 ) -> tuple[bool, float | None]:
     raw = pred.get(key)
     if not isinstance(raw, dict):
@@ -64,23 +100,32 @@ def check_angles(
     if extra:
         ok = False
         errors.append(f"{key} contains unexpected extra keys: {sorted(extra)[:5]}")
-    errs: list[float] = []
+    errs: list[Decimal] = []
     for cid, gt_a in gt_map.items():
-        pa = raw.get(cid)
-        if is_number(pa):
-            err = axial_angle_diff_deg(float(pa), float(gt_a))
-            errs.append(err)
-            if err > tol:
-                ok = False
-        else:
+        pa = to_finite_decimal(raw.get(cid))
+        ga = to_finite_decimal(gt_a)
+        if pa is None or ga is None:
             ok = False
-            errors.append(f"{key}[{cid!r}] missing or non-numeric")
-    max_err = round(max(errs), 3) if errs and len(errs) == len(gt_map) else None
+            errors.append(f"{key}[{cid!r}] missing or non-representable number")
+            continue
+        if not (Decimal(0) <= pa < Decimal(180)):
+            ok = False
+            errors.append(f"{key}[{cid!r}]={pa} out of required range [0, 180)")
+            continue
+        err = axial_angle_diff_deg(pa, ga)
+        errs.append(err)
+        if err > tol:
+            ok = False
+    max_err = round(float(max(errs)), 3) if errs and len(errs) == len(gt_map) else None
     return ok, max_err
 
 
 def check_centroids(
-    pred: dict[str, Any], key: str, gt_map: dict[str, list[float]], tol: float, errors: list[str]
+    pred: dict[str, Any],
+    key: str,
+    gt_map: dict[str, list[Any]],
+    tol: Decimal,
+    errors: list[str],
 ) -> tuple[bool, float | None]:
     raw = pred.get(key)
     if not isinstance(raw, dict):
@@ -92,16 +137,27 @@ def check_centroids(
         ok = False
         errors.append(f"{key} contains unexpected extra keys: {sorted(extra)[:5]}")
     errs: list[float] = []
+    tol_sq = tol * tol
     for cid, gxy in gt_map.items():
         pxy = raw.get(cid)
-        if isinstance(pxy, list) and len(pxy) == 2 and is_number(pxy[0]) and is_number(pxy[1]):
-            err = math.hypot(float(pxy[0]) - float(gxy[0]), float(pxy[1]) - float(gxy[1]))
-            errs.append(err)
-            if err > tol:
-                ok = False
-        else:
+        if not (isinstance(pxy, list) and len(pxy) == 2):
             ok = False
             errors.append(f"{key}[{cid!r}] missing or invalid [x, y]")
+            continue
+        px = to_finite_decimal(pxy[0])
+        py = to_finite_decimal(pxy[1])
+        gx = to_finite_decimal(gxy[0])
+        gy = to_finite_decimal(gxy[1])
+        if px is None or py is None or gx is None or gy is None:
+            ok = False
+            errors.append(f"{key}[{cid!r}] contains non-representable coordinate")
+            continue
+        dx = px - gx
+        dy = py - gy
+        dist_sq = dx * dx + dy * dy
+        errs.append(math.hypot(float(dx), float(dy)))
+        if dist_sq > tol_sq:
+            ok = False
     max_err = round(max(errs), 3) if errs and len(errs) == len(gt_map) else None
     return ok, max_err
 
@@ -208,6 +264,9 @@ def evaluate(gt: dict[str, Any], pred: Any) -> tuple[int, dict[str, Any]]:
     if not isinstance(pred_crit_rel, dict):
         report["errors"].append("critical_reject_relief must be a JSON object")
     else:
+        extra_rel = set(pred_crit_rel.keys()) - set(gt_crit_rel.keys())
+        if extra_rel:
+            report["errors"].append(f"critical_reject_relief contains unexpected extra keys: {sorted(extra_rel)[:5]}")
         correct = sum(1 for k, v in gt_crit_rel.items() if pred_crit_rel.get(k) == v)
         crit_rel_acc = round(correct / len(gt_crit_rel), 4) if gt_crit_rel else 1.0
         crit_rel_ok = (correct == len(gt_crit_rel)) and (set(pred_crit_rel.keys()) == set(gt_crit_rel.keys()))
@@ -234,43 +293,51 @@ def evaluate(gt: dict[str, Any], pred: Any) -> tuple[int, dict[str, Any]]:
     if not isinstance(pred_largest_id, str):
         report["errors"].append("largest_defect_die_id must be a string")
 
-    # Largest defect area
-    pred_largest_area = pred.get("largest_defect_area_px")
-    gt_largest_area = float(gt["largest_defect_area_px"])
-    if is_number(pred_largest_area) and float(pred_largest_area) > 0:
-        largest_area_rel_err = abs(float(pred_largest_area) - gt_largest_area) / gt_largest_area
-        largest_area_ok = largest_area_rel_err <= AREA_REL_TOL
+    # Largest defect area (exact Decimal inclusive <= 4.0% comparison)
+    pred_largest_area = to_finite_decimal(pred.get("largest_defect_area_px"))
+    gt_largest_area = to_finite_decimal(gt["largest_defect_area_px"])
+    assert gt_largest_area is not None and gt_largest_area > 0
+    if pred_largest_area is not None and pred_largest_area > 0:
+        largest_area_diff = abs(pred_largest_area - gt_largest_area)
+        largest_area_rel_err: float | None = float(largest_area_diff / gt_largest_area)
+        largest_area_ok = largest_area_diff <= AREA_REL_TOL * gt_largest_area
     else:
         largest_area_rel_err = None
         largest_area_ok = False
-        report["errors"].append("largest_defect_area_px must be a positive finite number")
+        report["errors"].append("largest_defect_area_px must be a positive representable number")
 
-    # Largest defect centroid
+    # Largest defect centroid (exact Decimal squared-distance comparison)
     pred_centroid = pred.get("largest_defect_centroid_xy")
-    gt_cx, gt_cy = float(gt["largest_defect_centroid_xy"][0]), float(gt["largest_defect_centroid_xy"][1])
-    if (
-        isinstance(pred_centroid, list)
-        and len(pred_centroid) == 2
-        and is_number(pred_centroid[0])
-        and is_number(pred_centroid[1])
-    ):
-        centroid_err_px = math.hypot(float(pred_centroid[0]) - gt_cx, float(pred_centroid[1]) - gt_cy)
-        centroid_ok = centroid_err_px <= CENTROID_TOL_PX
+    gt_cx = to_finite_decimal(gt["largest_defect_centroid_xy"][0])
+    gt_cy = to_finite_decimal(gt["largest_defect_centroid_xy"][1])
+    assert gt_cx is not None and gt_cy is not None
+    if isinstance(pred_centroid, list) and len(pred_centroid) == 2:
+        px = to_finite_decimal(pred_centroid[0])
+        py = to_finite_decimal(pred_centroid[1])
+    else:
+        px = py = None
+    if px is not None and py is not None:
+        dx = px - gt_cx
+        dy = py - gt_cy
+        centroid_err_px: float | None = math.hypot(float(dx), float(dy))
+        centroid_ok = (dx * dx + dy * dy) <= (CENTROID_TOL_PX * CENTROID_TOL_PX)
     else:
         centroid_err_px = None
         centroid_ok = False
-        report["errors"].append("largest_defect_centroid_xy must be a 2-element [x, y] list of finite numbers")
+        report["errors"].append("largest_defect_centroid_xy must be a 2-element [x, y] list of representable numbers")
 
-    # Critical group mean area
-    pred_crit_mean = pred.get("critical_group_mean_area_px")
-    gt_crit_mean = float(gt["critical_group_mean_area_px"])
-    if is_number(pred_crit_mean) and float(pred_crit_mean) > 0:
-        crit_mean_rel_err = abs(float(pred_crit_mean) - gt_crit_mean) / gt_crit_mean
-        crit_mean_ok = crit_mean_rel_err <= AREA_REL_TOL
+    # Critical group mean area (exact Decimal inclusive <= 4.0% comparison)
+    pred_crit_mean = to_finite_decimal(pred.get("critical_group_mean_area_px"))
+    gt_crit_mean = to_finite_decimal(gt["critical_group_mean_area_px"])
+    assert gt_crit_mean is not None and gt_crit_mean > 0
+    if pred_crit_mean is not None and pred_crit_mean > 0:
+        crit_mean_diff = abs(pred_crit_mean - gt_crit_mean)
+        crit_mean_rel_err: float | None = float(crit_mean_diff / gt_crit_mean)
+        crit_mean_ok = crit_mean_diff <= AREA_REL_TOL * gt_crit_mean
     else:
         crit_mean_rel_err = None
         crit_mean_ok = False
-        report["errors"].append("critical_group_mean_area_px must be a positive finite number")
+        report["errors"].append("critical_group_mean_area_px must be a positive representable number")
 
     report["checks"] = {
         **{f"{k}_exact": exact_flags[k] for k in cat_keys},
@@ -331,7 +398,11 @@ def _strict_object_pairs_hook(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
 
 
 def load_json_strict(text: str) -> Any:
-    return json.loads(text, object_pairs_hook=_strict_object_pairs_hook)
+    return json.loads(
+        text,
+        object_pairs_hook=_strict_object_pairs_hook,
+        parse_float=Decimal,
+    )
 
 
 def main() -> int:
@@ -342,7 +413,7 @@ def main() -> int:
     parser.add_argument("--report", required=True)
     args = parser.parse_args()
 
-    gt = json.loads(Path(args.gt).read_text(encoding="utf-8"))
+    gt = json.loads(Path(args.gt).read_text(encoding="utf-8"), parse_float=Decimal)
     pred_path = Path(args.pred)
 
     if not pred_path.is_file():
