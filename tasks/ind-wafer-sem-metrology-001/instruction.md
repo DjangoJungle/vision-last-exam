@@ -55,46 +55,46 @@ Write a single valid JSON object to `/workspace/answer.json` with **exact** keys
 
 ```json
 {
-  "clean_die_ids": ["die_001", "die_010"],
-  "through_crack_die_ids": ["die_005", "die_018"],
+  "clean_die_ids": ["die_001", "die_002"],
+  "through_crack_die_ids": ["die_003", "die_004"],
   "through_crack_orientations_deg": {
-    "die_005": 45.2,
-    "die_018": 132.7
+    "die_003": 37.5,
+    "die_004": 124.0
   },
-  "surface_scratch_die_ids": ["die_007", "die_022"],
+  "surface_scratch_die_ids": ["die_005", "die_006"],
   "surface_scratch_orientations_deg": {
-    "die_007": 153.4,
-    "die_022": 18.1
+    "die_005": 82.0,
+    "die_006": 111.5
   },
-  "charred_burn_die_ids": ["die_015", "die_040"],
+  "charred_burn_die_ids": ["die_007", "die_008"],
   "charred_burn_centroids_xy": {
-    "die_015": [228.5, 229.1],
-    "die_040": [231.0, 226.4]
+    "die_007": [112.0, 340.5],
+    "die_008": [355.0, 118.0]
   },
-  "micro_defect_die_ids": ["die_008", "die_024"],
+  "micro_defect_die_ids": ["die_009", "die_010"],
   "micro_defect_centroids_xy": {
-    "die_008": [215.4, 231.8],
-    "die_024": [182.0, 237.2]
+    "die_009": [95.5, 140.0],
+    "die_010": [372.0, 310.5]
   },
-  "moderate_particle_die_ids": ["die_002", "die_011"],
-  "moderate_pit_die_ids": ["die_003", "die_012"],
-  "critical_reject_ids": ["die_004", "die_019", "die_031"],
+  "moderate_particle_die_ids": ["die_011", "die_012"],
+  "moderate_pit_die_ids": ["die_013", "die_014"],
+  "critical_reject_ids": ["die_015", "die_016", "die_017"],
   "critical_reject_relief": {
-    "die_004": "particle",
-    "die_019": "pit",
-    "die_031": "pit"
+    "die_015": "particle",
+    "die_016": "pit",
+    "die_017": "particle"
   },
   "critical_reject_centroids_xy": {
-    "die_004": [230.1, 225.4],
-    "die_019": [234.0, 220.5],
-    "die_031": [218.2, 236.7]
+    "die_015": [120.0, 130.0],
+    "die_016": [310.0, 145.0],
+    "die_017": [160.0, 350.0]
   },
-  "top3_critical_die_ids_descending": ["die_019", "die_031", "die_004"],
-  "total_defective_dies": 90,
-  "largest_defect_die_id": "die_019",
-  "largest_defect_area_px": 53400,
-  "largest_defect_centroid_xy": [234.0, 220.5],
-  "critical_group_mean_area_px": 23800.0
+  "top3_critical_die_ids_descending": ["die_016", "die_017", "die_015"],
+  "total_defective_dies": 64,
+  "largest_defect_die_id": "die_016",
+  "largest_defect_area_px": 18500,
+  "largest_defect_centroid_xy": [310.0, 145.0],
+  "critical_group_mean_area_px": 14200.0
 }
 ```
 
