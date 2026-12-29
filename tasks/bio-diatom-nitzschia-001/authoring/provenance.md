@@ -6,8 +6,10 @@
 - **DOI:** `10.5281/zenodo.16260887` (`https://zenodo.org/records/16260887`)
 - **License:** Creative Commons Attribution 4.0 International (`CC-BY-4.0`)
 
-## Ground-Truth Objectivity (`TASK_DESIGN.md §3.1`)
+## Ground-Truth Objectivity & Nominate-Species Purity (`TASK_DESIGN.md §3.1`)
 All images in DIATLAS were extracted directly from official French DREAL / DRIEE regional freshwater diatom taxonomic atlases authored by domain experts (Luc Ector, Carlos E. Wetzel, Marie-Yasmine Bey, Valérie Peeters, Asconit Consultants) for European Water Framework Directive (EN 14407) water-quality bio-monitoring, with Omnidia 2025 standardized species codes verified in `diatoms.csv` and `taxonomic_code.csv`.
+
+Every single one of the **44 micrographs (`20` references + `24` blind queries)** has been verified against `diatoms.csv` to enforce **44/44 nominate-species purity (`official_taxon == omnidia_code == species_code`)**, with **zero infraspecific varieties** (e.g., no `NPAD` *N. palea var. debilis* or `NFIC` *N. filiformis var. conferta*). The `official_taxon` column in `authoring/split_manifest.csv` records this verification row-by-row for all 44 assets.
 
 ## Cross-Atlas Disjoint Split (`split_manifest.csv`)
 To guarantee zero slide, plate, microscope-background, or PDF-source leakage between references and blind queries:
