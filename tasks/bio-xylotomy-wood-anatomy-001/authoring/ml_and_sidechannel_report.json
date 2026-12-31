@@ -1,0 +1,66 @@
+{
+  "task_id": "bio-xylotomy-wood-anatomy-001",
+  "feature_dim": 160,
+  "feature_families": [
+    "GrayIntensityStats(7)",
+    "GrayHist32",
+    "GLCM(24)",
+    "LBP_uniform_R124(30)",
+    "RadialFFT(24)",
+    "GradAnisotropy(5)",
+    "QuadrantStats(8)",
+    "QuantileFractions(4)"
+  ],
+  "sidechannel_features": [
+    "file_bytes",
+    "mean",
+    "std",
+    "median",
+    "min",
+    "max",
+    "border_top16",
+    "border_bot16",
+    "border_left16",
+    "border_right16"
+  ],
+  "random_guess_exact_14": 2.274e-13,
+  "random_guess_per_specimen": 0.125,
+  "majority_class_baseline": 0.2143,
+  "exact_8ref_to_14query_ml": {
+    "RF": 0.0714,
+    "RBF_SVM": 0.1429,
+    "1NN": 0.1429,
+    "3NN": 0.0714,
+    "Ridge": 0.0714
+  },
+  "split30_22vouchers_ml_mean": {
+    "RF": 0.2303,
+    "RBF_SVM": 0.1848,
+    "1NN": 0.2636,
+    "3NN": 0.1485,
+    "Ridge": 0.2697
+  },
+  "split30_22vouchers_ml_std": {
+    "RF": 0.1016,
+    "RBF_SVM": 0.1009,
+    "1NN": 0.0825,
+    "3NN": 0.0829,
+    "Ridge": 0.0953
+  },
+  "exact_8ref_to_14query_sidechannel": {
+    "RF": 0.0714,
+    "RBF_SVM": 0.1429,
+    "1NN": 0.1429,
+    "3NN": 0.1429,
+    "Ridge": 0.2143
+  },
+  "split30_22vouchers_sidechannel_mean": {
+    "RF": 0.1485,
+    "RBF_SVM": 0.1667,
+    "1NN": 0.2061,
+    "3NN": 0.1545,
+    "Ridge": 0.203
+  },
+  "all_ml_below_35pct": true,
+  "all_sidechannel_below_30pct": true
+}

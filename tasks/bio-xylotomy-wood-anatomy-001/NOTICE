@@ -1,0 +1,30 @@
+THIRD-PARTY DATASET ATTRIBUTION AND LICENSE NOTICE
+
+Task: vle/bio-xylotomy-wood-anatomy-001
+
+Source Dataset:
+- Title: SmartWoodID — Smartwood Collection (Second Edition) Reference Xylarium
+  Macroscopic Transverse Wood Cross-Section Collection
+- Institution / Publisher: Royal Museum for Central Africa (RMCA / AfricaMuseum),
+  Tervuren, Belgium — Wood Biology Service (Tervuren Xylarium, Tw vouchers)
+- IIIF Manifest URI:
+  https://manifests.africamuseum.be/smartwood/Smartwood-prezi3-2025-03-11.json
+- Collection Portal: https://www.africamuseum.be/en/research/collections_libraries/biology/collections/xylarium
+- License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+  (https://creativecommons.org/licenses/by/4.0/)
+- Associated Reference Publication:
+  * De Mil, T. et al. / RMCA Wood Biology Service — Tervuren Xylarium
+    macroscopic wood identification reference collection (SmartWoodID).
+
+Modifications:
+The 22 native 1024x1024 8-bit grayscale lossless PNG files under
+environment/assets/references/ (8 species vouchers) and
+environment/assets/queries/ (14 strictly disjoint vouchers) were deterministically
+extracted from the native 1:1 IIIF JP2 transverse cross-section scans of single-rig
+line-scanner vouchers (1144 <= source_height <= 2756 px), cropped at native 1:1
+pixel resolution to 1024x1024 without scale distortion, converted to 8-bit grayscale
+with identical per-image affine intensity standardization (mean = 128.0, std = 45.0,
+clipped to [0, 255]) to eliminate staining/exposure side-channels, and saved with
+strictly pixel-only PNG chunks (IHDR, IDAT, IEND; zero EXIF/text/comment metadata).
+See authoring/build_and_audit.py and authoring/PROVENANCE_AND_BUILD.md for exact
+Tw museum voucher IDs, IAWA anatomical metadata, and reproducibility details.

@@ -1,0 +1,41 @@
+schema_version = "1.4"
+
+artifacts = [
+    { source = "/workspace/answer.json", destination = "answer.json" },
+]
+
+[task]
+name = "vle/bio-xylotomy-wood-anatomy-001"
+version = "0.1.0"
+description = "Species-level forensic xylotomy identification of 14 blind tropical legume (Fabaceae) hardwood transverse cross-sections from native 1024x1024 grayscale macro-photographs against 8 physically disjoint museum voucher references"
+keywords = ["vle", "superhuman-vision", "xylotomy", "wood-anatomy", "botany", "forestry", "cites", "fabaceae", "iawa", "rmca-tervuren", "microscopy", "D03"]
+
+[metadata]
+benchmark = "Vision's Last Exam (VLE)"
+domain = "D03 Life Sciences & Agri-Food"
+capability = "I. Micro-Perception"
+modality = "multi_image"
+source_platform = "rmca-tervuren"
+source_id = "SmartWoodID-2nd-ed-IIIF-2025-03-11"
+source_license = "CC-BY-4.0"
+face_policy = "strict_zero_face"
+audio_removed = true
+image_count = 22
+image_resolution = "1024x1024"
+reward_rule = "binary pass/fail {0, 1}: 1 iff all 14/14 blind tropical Fabaceae timber vouchers are assigned to their exact species label"
+
+[agent]
+timeout_sec = 7200
+
+[environment]
+build_timeout_sec = 600
+cpus = 4
+memory_mb = 8192
+storage_mb = 10240
+workdir = "/workspace"
+network_mode = "public"
+
+[verifier]
+timeout_sec = 120
+environment_mode = "shared"
+user = "root"

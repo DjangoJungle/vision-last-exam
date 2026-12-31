@@ -1,0 +1,401 @@
+{
+  "task_id": "bio-xylotomy-wood-anatomy-001",
+  "source_dataset": "RMCA Tervuren Xylarium SmartWoodID 2nd Edition (IIIF: https://manifests.africamuseum.be/smartwood/Smartwood-prezi3-2025-03-11.json)",
+  "source_license": "CC-BY-4.0",
+  "ground_truth": {
+    "specimen_01": "AFZELIA_BIPINDENSIS",
+    "specimen_02": "ALBIZIA_FERRUGINEA",
+    "specimen_03": "GILBERTIODENDRON_DEWEVREI",
+    "specimen_04": "AFZELIA_BIPINDENSIS",
+    "specimen_05": "AFZELIA_AFRICANA",
+    "specimen_06": "INTSIA_BIJUGA",
+    "specimen_07": "JULBERNARDIA_SERETII",
+    "specimen_08": "BERLINIA_GRANDIFLORA",
+    "specimen_09": "JULBERNARDIA_SERETII",
+    "specimen_10": "AFZELIA_PACHYLOBA",
+    "specimen_11": "AFZELIA_BIPINDENSIS",
+    "specimen_12": "BERLINIA_GRANDIFLORA",
+    "specimen_13": "INTSIA_BIJUGA",
+    "specimen_14": "AFZELIA_AFRICANA"
+  },
+  "query_class_counts": {
+    "AFZELIA_AFRICANA": 2,
+    "AFZELIA_BIPINDENSIS": 3,
+    "AFZELIA_PACHYLOBA": 1,
+    "ALBIZIA_FERRUGINEA": 1,
+    "BERLINIA_GRANDIFLORA": 2,
+    "GILBERTIODENDRON_DEWEVREI": 1,
+    "INTSIA_BIJUGA": 2,
+    "JULBERNARDIA_SERETII": 2
+  },
+  "references": [
+    {
+      "class": "AFZELIA_AFRICANA",
+      "tw": "Tw53917",
+      "orig_species": "Afzelia africana",
+      "country": "Gambia, the",
+      "redlist": "Vulnerable",
+      "orig_width": 6384,
+      "orig_height": 1144,
+      "crop_xy": [
+        2680,
+        60
+      ],
+      "iiif_service": "https://iiif.africamuseum.be/iiif/3/smartwood%2F2025-03-11%2FTw53917.jp2",
+      "kb": 459.4,
+      "sha256": "97c2daaf0502ccc7fbe113277149d31ae16fa1c31d8521efdd70f67c3789a096"
+    },
+    {
+      "class": "AFZELIA_BIPINDENSIS",
+      "tw": "Tw2417",
+      "orig_species": "Afzelia bipindensis",
+      "country": "Democratic republic of the congo",
+      "redlist": "Vulnerable",
+      "orig_width": 7173,
+      "orig_height": 1881,
+      "crop_xy": [
+        3074,
+        428
+      ],
+      "iiif_service": "https://iiif.africamuseum.be/iiif/3/smartwood%2F2025-03-11%2FTw2417.jp2",
+      "kb": 397.7,
+      "sha256": "8f8f8e15464d12038c14253f7f728e8f0e8d43d9a295793a19881aa330d1f90f"
+    },
+    {
+      "class": "AFZELIA_PACHYLOBA",
+      "tw": "Tw57069",
+      "orig_species": "Afzelia pachyloba",
+      "country": "",
+      "redlist": "Vulnerable",
+      "orig_width": 7956,
+      "orig_height": 1168,
+      "crop_xy": [
+        3466,
+        72
+      ],
+      "iiif_service": "https://iiif.africamuseum.be/iiif/3/smartwood%2F2025-03-11%2FTw57069.jp2",
+      "kb": 463.2,
+      "sha256": "37bf575fe8aa07f6bc7eb9224d603b6dc1090496dd4870a00cb42f8fdcb98ce3"
+    },
+    {
+      "class": "ALBIZIA_FERRUGINEA",
+      "tw": "Tw724",
+      "orig_species": "Albizia ferruginea",
+      "country": "Democratic republic of the congo",
+      "redlist": "Near threatened",
+      "orig_width": 6012,
+      "orig_height": 2239,
+      "crop_xy": [
+        2494,
+        607
+      ],
+      "iiif_service": "https://iiif.africamuseum.be/iiif/3/smartwood%2F2025-03-11%2FTw724.jp2",
+      "kb": 315.1,
+      "sha256": "cc2be02914501e5a7a360e0244d61482da52dac3a0700b0c519daea8396203e7"
+    },
+    {
+      "class": "BERLINIA_GRANDIFLORA",
+      "tw": "Tw22674",
+      "orig_species": "Berlinia grandiflora",
+      "country": "Nigeria",
+      "redlist": "Least concern",
+      "orig_width": 7317,
+      "orig_height": 1401,
+      "crop_xy": [
+        3146,
+        188
+      ],
+      "iiif_service": "https://iiif.africamuseum.be/iiif/3/smartwood%2F2025-03-11%2FTw22674.jp2",
+      "kb": 433.0,
+      "sha256": "6f34a640f73b2d67951c6bcf93b9b5e0b13427a690249e9fc79e013cea40094b"
+    },
+    {
+      "class": "GILBERTIODENDRON_DEWEVREI",
+      "tw": "Tw332",
+      "orig_species": "Gilbertiodendron dewevrei",
+      "country": "Democratic republic of the congo",
+      "redlist": "Least concern",
+      "orig_width": 13466,
+      "orig_height": 1912,
+      "crop_xy": [
+        6221,
+        444
+      ],
+      "iiif_service": "https://iiif.africamuseum.be/iiif/3/smartwood%2F2025-03-11%2FTw332.jp2",
+      "kb": 490.7,
+      "sha256": "79744b5b750c02b46985ab6de6f24632f54334f58501b0a4e9e23b80c071c2c3"
+    },
+    {
+      "class": "INTSIA_BIJUGA",
+      "tw": "Tw22581",
+      "orig_species": "Intsia bijuga var. bijuga",
+      "country": "Madagascar",
+      "redlist": "Not evaluated",
+      "orig_width": 6991,
+      "orig_height": 1880,
+      "crop_xy": [
+        2983,
+        428
+      ],
+      "iiif_service": "https://iiif.africamuseum.be/iiif/3/smartwood%2F2025-03-11%2FTw22581.jp2",
+      "kb": 501.9,
+      "sha256": "29c4dedc9e10e8ff113eff3548b87ce187332f18bcec8594eba9f9a62be74421"
+    },
+    {
+      "class": "JULBERNARDIA_SERETII",
+      "tw": "Tw2285",
+      "orig_species": "Julbernardia seretii",
+      "country": "Democratic republic of the congo",
+      "redlist": "Least concern",
+      "orig_width": 5799,
+      "orig_height": 1811,
+      "crop_xy": [
+        2387,
+        393
+      ],
+      "iiif_service": "https://iiif.africamuseum.be/iiif/3/smartwood%2F2025-03-11%2FTw2285.jp2",
+      "kb": 593.7,
+      "sha256": "930148a69989cfeeb090c4db37f480a2a941b203f4dba6d09ef221a172e38424"
+    }
+  ],
+  "queries": [
+    {
+      "sid": "specimen_01",
+      "class": "AFZELIA_BIPINDENSIS",
+      "tw": "Tw1567",
+      "orig_species": "Afzelia bipindensis",
+      "country": "Democratic republic of the congo",
+      "redlist": "Vulnerable",
+      "orig_width": 6147,
+      "orig_height": 1194,
+      "crop_xy": [
+        2561,
+        85
+      ],
+      "iiif_service": "https://iiif.africamuseum.be/iiif/3/smartwood%2F2025-03-11%2FTw1567.jp2",
+      "kb": 461.1,
+      "sha256": "c35ad980f820afce0267bbaa57e6f061f5b76d1e590817f233bcc1c5eb9d16d3"
+    },
+    {
+      "sid": "specimen_02",
+      "class": "ALBIZIA_FERRUGINEA",
+      "tw": "Tw1450",
+      "orig_species": "Albizia ferruginea",
+      "country": "Democratic republic of the congo",
+      "redlist": "Near threatened",
+      "orig_width": 12598,
+      "orig_height": 2294,
+      "crop_xy": [
+        5787,
+        635
+      ],
+      "iiif_service": "https://iiif.africamuseum.be/iiif/3/smartwood%2F2025-03-11%2FTw1450.jp2",
+      "kb": 528.2,
+      "sha256": "00d6ff2efa1c06f5195e4403fac37e1f929455ed87b0aa170c3b54934d5fc4fd"
+    },
+    {
+      "sid": "specimen_03",
+      "class": "GILBERTIODENDRON_DEWEVREI",
+      "tw": "Tw2018",
+      "orig_species": "Gilbertiodendron dewevrei",
+      "country": "Democratic republic of the congo",
+      "redlist": "Least concern",
+      "orig_width": 13152,
+      "orig_height": 2288,
+      "crop_xy": [
+        6064,
+        632
+      ],
+      "iiif_service": "https://iiif.africamuseum.be/iiif/3/smartwood%2F2025-03-11%2FTw2018.jp2",
+      "kb": 382.5,
+      "sha256": "0e32fddcfeda1ee50c9f60cc0eeab258167f0a899673dac3a61297a57ae246cc"
+    },
+    {
+      "sid": "specimen_04",
+      "class": "AFZELIA_BIPINDENSIS",
+      "tw": "Tw26431",
+      "orig_species": "Afzelia bipindensis",
+      "country": "Cameroon",
+      "redlist": "Vulnerable",
+      "orig_width": 5907,
+      "orig_height": 2297,
+      "crop_xy": [
+        1200,
+        1200
+      ],
+      "iiif_service": "https://iiif.africamuseum.be/iiif/3/smartwood%2F2025-03-11%2FTw26431.jp2",
+      "kb": 458.5,
+      "sha256": "813bf618073622eb437c40ca489a85e0c49c1dff8148d4bdf8065bf3c7810872"
+    },
+    {
+      "sid": "specimen_05",
+      "class": "AFZELIA_AFRICANA",
+      "tw": "Tw11081",
+      "orig_species": "Afzelia africana",
+      "country": "",
+      "redlist": "Vulnerable",
+      "orig_width": 7043,
+      "orig_height": 1894,
+      "crop_xy": [
+        3009,
+        435
+      ],
+      "iiif_service": "https://iiif.africamuseum.be/iiif/3/smartwood%2F2025-03-11%2FTw11081.jp2",
+      "kb": 414.5,
+      "sha256": "de8fda9bd00d5adf7cdd21ea20e8f34fab3252edde02450c82f0a47eafea20bd"
+    },
+    {
+      "sid": "specimen_06",
+      "class": "INTSIA_BIJUGA",
+      "tw": "Tw11652",
+      "orig_species": "Intsia bijuga var. bijuga",
+      "country": "",
+      "redlist": "Not evaluated",
+      "orig_width": 6712,
+      "orig_height": 1391,
+      "crop_xy": [
+        2844,
+        183
+      ],
+      "iiif_service": "https://iiif.africamuseum.be/iiif/3/smartwood%2F2025-03-11%2FTw11652.jp2",
+      "kb": 603.9,
+      "sha256": "07430aceefd9fe501e61f6d021f1b17fc628cf4f32186f1d0b5e56dab9ead49a"
+    },
+    {
+      "sid": "specimen_07",
+      "class": "JULBERNARDIA_SERETII",
+      "tw": "Tw2281",
+      "orig_species": "Julbernardia seretii",
+      "country": "Democratic republic of the congo",
+      "redlist": "Least concern",
+      "orig_width": 5525,
+      "orig_height": 1645,
+      "crop_xy": [
+        2250,
+        310
+      ],
+      "iiif_service": "https://iiif.africamuseum.be/iiif/3/smartwood%2F2025-03-11%2FTw2281.jp2",
+      "kb": 455.3,
+      "sha256": "c185712bccc9305a4d107e3da0213db64ec9e8cd323626419075f8861f6db5a7"
+    },
+    {
+      "sid": "specimen_08",
+      "class": "BERLINIA_GRANDIFLORA",
+      "tw": "Tw32753",
+      "orig_species": "Berlinia grandiflora",
+      "country": "Democratic republic of the congo",
+      "redlist": "Least concern",
+      "orig_width": 8981,
+      "orig_height": 1737,
+      "crop_xy": [
+        3978,
+        356
+      ],
+      "iiif_service": "https://iiif.africamuseum.be/iiif/3/smartwood%2F2025-03-11%2FTw32753.jp2",
+      "kb": 456.5,
+      "sha256": "bd42fbeda07d159e3a81e6e8c71b4e65bb4d4b7f9407fb6ae8f83470e52837aa"
+    },
+    {
+      "sid": "specimen_09",
+      "class": "JULBERNARDIA_SERETII",
+      "tw": "Tw3958",
+      "orig_species": "Julbernardia seretii",
+      "country": "Democratic republic of the congo",
+      "redlist": "Least concern",
+      "orig_width": 8151,
+      "orig_height": 1423,
+      "crop_xy": [
+        3563,
+        199
+      ],
+      "iiif_service": "https://iiif.africamuseum.be/iiif/3/smartwood%2F2025-03-11%2FTw3958.jp2",
+      "kb": 507.1,
+      "sha256": "5e1e2324a0ab5f69e6b5024ae0dc020f1ecc96e9f6d57cb9820a758bb85d3dc4"
+    },
+    {
+      "sid": "specimen_10",
+      "class": "AFZELIA_PACHYLOBA",
+      "tw": "Tw51747",
+      "orig_species": "Afzelia pachyloba",
+      "country": "Democratic republic of the congo",
+      "redlist": "Vulnerable",
+      "orig_width": 8957,
+      "orig_height": 2285,
+      "crop_xy": [
+        3966,
+        630
+      ],
+      "iiif_service": "https://iiif.africamuseum.be/iiif/3/smartwood%2F2025-03-11%2FTw51747.jp2",
+      "kb": 534.8,
+      "sha256": "8c2bd7dac43fad740e2194232c305d1c081f5945ae05db674b13267354ee4c02"
+    },
+    {
+      "sid": "specimen_11",
+      "class": "AFZELIA_BIPINDENSIS",
+      "tw": "Tw11236",
+      "orig_species": "Afzelia bipindensis",
+      "country": "",
+      "redlist": "Vulnerable",
+      "orig_width": 6483,
+      "orig_height": 1217,
+      "crop_xy": [
+        2729,
+        96
+      ],
+      "iiif_service": "https://iiif.africamuseum.be/iiif/3/smartwood%2F2025-03-11%2FTw11236.jp2",
+      "kb": 513.0,
+      "sha256": "c35d5d11124674488e406f1b7c656ad580453db4f1d5b09f04a7181da5064a1d"
+    },
+    {
+      "sid": "specimen_12",
+      "class": "BERLINIA_GRANDIFLORA",
+      "tw": "Tw8439",
+      "orig_species": "Berlinia grandiflora",
+      "country": "Democratic republic of the congo",
+      "redlist": "Least concern",
+      "orig_width": 11021,
+      "orig_height": 2005,
+      "crop_xy": [
+        4998,
+        490
+      ],
+      "iiif_service": "https://iiif.africamuseum.be/iiif/3/smartwood%2F2025-03-11%2FTw8439.jp2",
+      "kb": 405.6,
+      "sha256": "36dc2d4995f9fe06ee0a6e7f353ac8bc7e57e32531a79f378b932b114296711b"
+    },
+    {
+      "sid": "specimen_13",
+      "class": "INTSIA_BIJUGA",
+      "tw": "Tw22514",
+      "orig_species": "Intsia bijuga var. bijuga",
+      "country": "Malaysia",
+      "redlist": "Not evaluated",
+      "orig_width": 4779,
+      "orig_height": 1219,
+      "crop_xy": [
+        1877,
+        97
+      ],
+      "iiif_service": "https://iiif.africamuseum.be/iiif/3/smartwood%2F2025-03-11%2FTw22514.jp2",
+      "kb": 606.8,
+      "sha256": "696efebccf369df5979605f701382020a135dd3303c15cadd5b4388d0a6ff33d"
+    },
+    {
+      "sid": "specimen_14",
+      "class": "AFZELIA_AFRICANA",
+      "tw": "Tw47200",
+      "orig_species": "Afzelia africana",
+      "country": "Cameroon",
+      "redlist": "Vulnerable",
+      "orig_width": 8240,
+      "orig_height": 2756,
+      "crop_xy": [
+        3608,
+        866
+      ],
+      "iiif_service": "https://iiif.africamuseum.be/iiif/3/smartwood%2F2025-03-11%2FTw47200.jp2",
+      "kb": 560.2,
+      "sha256": "675c336901c935309e7a95d27b441c54599f6775b017c7bd1007f31335ca7b79"
+    }
+  ]
+}
