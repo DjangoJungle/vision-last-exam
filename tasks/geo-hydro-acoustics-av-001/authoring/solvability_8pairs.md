@@ -15,6 +15,22 @@ Every one of the 8 pairs represents a distinct, textbook inland hydrological and
 | 7 | `video_02.mp4 -> audio_03.wav` | **Shallow clear stony-cobble woodland creek riffle** (`Running Creek`, Australia) | `2935 Hz` | `L:16% / M:48% / H:36%` | `0.21 dB` | Shallow cobble channel imposes a textbook sharp acoustic cutoff below `200 Hz` (`-25 dB` relative to `1 kHz` peak), while entrained millimeter-scale bubbles radiate a classic Minnaert resonance dome (`0.6 - 5.0 kHz`). |
 | 8 | `video_05.mp4 -> audio_01.wav` | **Narrow vertical cliff veil waterfall into smooth rock pool** (`Nijimi-no-taki`, Japan) | `4351 Hz` | `L:11% / M:25% / H:64%` | `0.24 dB` | Low-discharge narrow veil breaking into fine droplets onto an open rock pool generates minimal low-frequency plunge mass and the flattest, highest-centroid droplet-impact hiss (`64%` energy in `3 - 9 kHz`). |
 
+## Pairwise Cross-Modal Discriminability & Invariance (`video_03 ↔ audio_08` vs. `video_07 ↔ audio_05`)
+
+Although `audio_08` (`Fc = 1913 Hz`) and `audio_05` (`Fc = 2170 Hz`) have nearby global centroids, that single scalar masks three measurable, physically opposing cross-modal cues that predict the exact scene-to-audio assignment directly from the silent videos and survive both `-22 dBFS` RMS normalization and recording-condition differences:
+
+1. **Narrowband Temporal Envelope Modulation Rate (Invariant to RMS Normalization & Static Microphone EQ):**
+   - Extracting the 30 Hz amplitude envelope inside a single fixed mid-band carrier (`1.0–3.0 kHz`, dividing out both global gain/RMS scaling and static LTI microphone frequency-response slope) yields a **1.55× higher modulation centroid** for `audio_08` than `audio_05`:
+     - `audio_08.wav`: narrowband `[1–3 kHz]` modulation centroid **`6.38 Hz`**, slow-to-fast ratio `M(0.5–4 Hz) / M(4–14 Hz) = 0.81` (broadband: `6.15 Hz`, ratio `0.86`).
+     - `audio_05.wav`: narrowband `[1–3 kHz]` modulation centroid **`4.12 Hz`**, slow-to-fast ratio `M(0.5–4 Hz) / M(4–14 Hz) = 1.37` (broadband: `3.63 Hz`, ratio `1.92`, **2.2×** stronger slow modulation).
+   - **Direct prediction from the silent videos:** `video_03.mp4` (`Franklin Falls`) depicts a **dense, opaque, high-discharge vertical jet** plunging forcefully down a tight basalt gorge with **>2× faster turbulent surface overturn** (`mean_fdiff = 10.94` full-frame, `12.41` inside top-15% active-water ROI at 30 fps), physically driving rapid `4–14 Hz` acoustic turbulence. Conversely, `video_07.mp4` (`Grande Cascade du Mont-Dore`) depicts a **thin, translucent, wind-atomized cliff spray veil** (the cliff rock behind the sheet remains visibly transparent through the mist) with less than half the overturn rate (`mean_fdiff = 5.14` full-frame, `6.01` active-water ROI), physically producing slow `0.5–4 Hz` wind-wafting envelope drift.
+2. **Above-`300 Hz` Spectral Shape (Immune to Consumer `150–200 Hz` Wind-Cut High-Pass Filters):**
+   - Re-normalizing exclusively across `300–9000 Hz` removes sensitivity to sub-`200 Hz` consumer microphone rolloff and reveals opposite spectral profiles:
+     - `audio_08.wav` (`video_03` coherent jet + confined basalt rock walls): **bimodal high-splash profile** (`300–1200 Hz: 34.8%`, `1200–3000 Hz: 24.9%` mid-band dip, **`3000–9000 Hz: 40.0%`** reflected wall spray).
+     - `audio_05.wav` (`video_07` thin atomized cliff veil): **unimodal mid-band aerated-sheet plateau** (`300–1200 Hz: 41.2%`, `1200–3000 Hz: 35.1%` → **`76.3%`** in `0.3–3.0 kHz`, only **`23.2%`** in `3–9 kHz`).
+3. **Sub-`250 Hz` Plunge-Pool Acoustic Mass (`8.7×` Ratio):**
+   - `audio_08.wav` carries **`30.3%`** of total energy below `250 Hz` (coherent high-discharge column impacting a basalt plunge pool), whereas `audio_05.wav` carries only **`3.5%`** (thin curtain atomizing into fine droplets mid-air before impact), pulling `audio_08`'s global centroid down to `1913 Hz` despite its `1.7×` larger `3–9 kHz` splash share.
+
 ## Why This Task Is Objectively Solvable Without Shortcuts
 
 - **Zero homogeneous pink-noise pairs**: All 8 clips occupy distinct regions of the `(Fc, L/M/H, sub-200 Hz cutoff, spectral slope)` fluid-acoustic manifold (`Fc` spans a `12.3x` factor from `354 Hz` to `4351 Hz`).
